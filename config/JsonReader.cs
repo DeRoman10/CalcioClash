@@ -8,6 +8,7 @@ namespace CalcioClash.config
     {
         private string m_token;
         private string m_prefix;
+        private string m_apiKey;
         public string token
         { 
             get 
@@ -22,6 +23,13 @@ namespace CalcioClash.config
                 return m_prefix;
             }
         }
+        public string apiKey
+        {
+            get
+            {
+                return m_apiKey;
+            }
+        }
 
         public async Task ReadJSON()
         {
@@ -31,6 +39,7 @@ namespace CalcioClash.config
                 JSONStracture data = JsonConvert.DeserializeObject<JSONStracture>(json);
                 m_token = data.token;
                 m_prefix = data.prefix;
+                m_apiKey = data.apiKey;
             }
         }
 
@@ -40,5 +49,6 @@ namespace CalcioClash.config
     internal sealed class JSONStracture {
         public string token { get; set; }
         public string prefix { get; set; }
+        public string apiKey { get; set; }
     }
 }

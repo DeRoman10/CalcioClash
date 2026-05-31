@@ -142,7 +142,10 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="commands\leaderboard.cs" />
     <Compile Include="config\JsonReader.cs" />
+    <Compile Include="data\FootballAPIService.cs" />
+    <Compile Include="data\User.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
