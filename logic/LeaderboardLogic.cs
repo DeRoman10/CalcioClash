@@ -1,25 +1,20 @@
 ﻿using System;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Collections.Generic;
-using DSharpPlus.CommandsNext;
-using DSharpPlus.CommandsNext.Attributes;
 using DSharpPlus.Entities;
-using DSharpPlus.Interactivity.Extensions;
 using DSharpPlus.Interactivity;
-
 using CalcioClash.data;
-namespace CalcioClash.commands
+
+namespace CalcioClash.logic
 {
-    internal class Leaderboard : BaseCommandModule
+    public static class LeaderboardLogic
     {
-        private int ComparePlayerPointsDescending(User i_PlayerOne, User i_PlayerTwo)
+        private static int ComparePlayerPointsDescending(User i_PlayerOne, User i_PlayerTwo)
         {
             return i_PlayerTwo.Score.CompareTo(i_PlayerOne.Score);
         }
 
-        private List<User> GetMockLeaderboardData(IEnumerable<DiscordMember> i_ServerMembers)
+        // for testing
+        private static List<User> GetMockLeaderboardData(IEnumerable<DiscordMember> i_ServerMembers)
         {
             var randomGenerator = new Random();
             List<User> leaderboardData = new List<User>();
@@ -40,7 +35,7 @@ namespace CalcioClash.commands
             return leaderboardData;
         }
 
-        private int CalculateTotalPages(int i_TotalPlayers, int i_PlayersPerPage)
+        private static int CalculateTotalPages(int i_TotalPlayers, int i_PlayersPerPage)
         {
             double exactPageCount = (double)i_TotalPlayers / i_PlayersPerPage;
             int totalPages = (int)Math.Ceiling(exactPageCount);
@@ -51,7 +46,7 @@ namespace CalcioClash.commands
             return totalPages;
         }
 
-        private List<User> ExtractPlayersForPage(List<User> i_LeaderboardData, int i_PageIndex, int i_PlayersPerPage)
+        private static List<User> ExtractPlayersForPage(List<User> i_LeaderboardData, int i_PageIndex, int i_PlayersPerPage)
         {
             List<User> playersChunk = new List<User>();
             int startIndex = i_PageIndex * i_PlayersPerPage;
@@ -69,7 +64,7 @@ namespace CalcioClash.commands
             return playersChunk;
         }
 
-        private string BuildScoreboardTable(List<User> i_PlayersChunk, int i_StartingPosition)
+        private static string BuildScoreboardTable(List<User> i_PlayersChunk, int i_StartingPosition)
         {
             int maxNameLength = 6;
             foreach (User player in i_PlayersChunk)
@@ -91,7 +86,6 @@ namespace CalcioClash.commands
 
             string headerNameColumn = "Player".PadRight(maxNameLength);
             tableLines.Add($" Pos | {headerNameColumn} | Pts");
-
 
             int totalLineLength = 14 + maxNameLength;
             tableLines.Add(new string('-', totalLineLength));
@@ -117,7 +111,7 @@ namespace CalcioClash.commands
             return string.Join("\n", tableLines);
         }
 
-        private Page CreateLeaderboardPage(string i_UserRankString, string i_ScoreboardTable, int i_PageIndex, int i_TotalPages, DiscordUser i_RequestingUser)
+        private static Page CreateLeaderboardPage(string i_UserRankString, string i_ScoreboardTable, int i_PageIndex, int i_TotalPages, DiscordUser i_RequestingUser)
         {
             string embedDescription = $"{i_UserRankString}\n\n{i_ScoreboardTable}";
 
@@ -131,19 +125,7 @@ namespace CalcioClash.commands
             return new Page(null, embedMessage);
         }
 
-        private async Task SendLeaderboardAsync(CommandContext i_Context, List<Page> i_LeaderboardPages)
-        {
-            if (i_LeaderboardPages.Count == 1)
-            {
-                await i_Context.RespondAsync(embed: i_LeaderboardPages[0].Embed);
-            }
-            else
-            {
-                await i_Context.Channel.SendPaginatedMessageAsync(i_Context.Member, i_LeaderboardPages);
-            }
-        }
-
-        private string BuildUserLeaderboard(List<User> i_LeaderboardData, ulong i_RequestingUserId)
+        private static string BuildUserLeaderboard(List<User> i_LeaderboardData, ulong i_RequestingUserId)
         {
             int userIndex = -1;
             for (int searchIndex = 0; searchIndex < i_LeaderboardData.Count; searchIndex++)
@@ -163,14 +145,12 @@ namespace CalcioClash.commands
             return "You are not ranked yet.";
         }
 
-        [Command("leaderboard")]
-        [Description("Displays the current CalcioClash prediction standings.")]
-        public async Task ServerLeaderboard(CommandContext i_Context)
+        public static List<Page> GeneratePages(IEnumerable<DiscordMember> i_ServerMembers, DiscordUser i_RequestingUser)
         {
-            List<User> leaderboardData = GetMockLeaderboardData(i_Context.Guild.Members.Values);
+            List<User> leaderboardData = GetMockLeaderboardData(i_ServerMembers);
             leaderboardData.Sort(ComparePlayerPointsDescending);
 
-            string userRankString = BuildUserLeaderboard(leaderboardData, i_Context.User.Id);
+            string userRankString = BuildUserLeaderboard(leaderboardData, i_RequestingUser.Id);
 
             const int k_PlayersPerPage = 20;
             int totalPages = CalculateTotalPages(leaderboardData.Count, k_PlayersPerPage);
@@ -180,15 +160,14 @@ namespace CalcioClash.commands
             for (int pageIndex = 0; pageIndex < totalPages; pageIndex++)
             {
                 List<User> playersChunk = ExtractPlayersForPage(leaderboardData, pageIndex, k_PlayersPerPage);
-
                 int startingPosition = (pageIndex * k_PlayersPerPage) + 1;
                 string scoreboardTable = BuildScoreboardTable(playersChunk, startingPosition);
 
-                Page newPage = CreateLeaderboardPage(userRankString, scoreboardTable, pageIndex, totalPages, i_Context.User);
+                Page newPage = CreateLeaderboardPage(userRankString, scoreboardTable, pageIndex, totalPages, i_RequestingUser);
                 leaderboardPages.Add(newPage);
             }
 
-            await SendLeaderboardAsync(i_Context, leaderboardPages);
+            return leaderboardPages;
         }
     }
 }

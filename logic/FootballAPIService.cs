@@ -3,7 +3,7 @@ using System.IO; // Added to let us read/write files to the hard drive
 using System.Net.Http;
 using System.Threading.Tasks;
 
-namespace CalcioClash.data
+namespace CalcioClash.logic
 {
     public class FootballApiService
     {

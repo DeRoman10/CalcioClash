@@ -1,16 +1,19 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using CalcioClash.commands;
 using CalcioClash.config;
 using CalcioClash.data;
+using CalcioClash.logic;
 using DSharpPlus;
 using DSharpPlus.CommandsNext;
 using DSharpPlus.EventArgs;
 using DSharpPlus.Interactivity;
 using DSharpPlus.Interactivity.Extensions;
+using DSharpPlus.SlashCommands;
 
 
 
@@ -21,6 +24,7 @@ namespace CalcioClash
         private static DiscordClient m_Client;
         private static CommandsNextExtension m_Commands;
         private static FootballApiService m_Api;
+        public static Dictionary<ulong, ServerData> m_Servers = new Dictionary<ulong, ServerData>();
 
         static async Task Main(string[] args)
         {
@@ -43,28 +47,43 @@ namespace CalcioClash
             {
                 Timeout = TimeSpan.FromMinutes(2)
             });
-            Client.Ready += ClientReady;
+            Client.Ready += Client_Ready; 
 
             var commandConfig = new CommandsNextConfiguration()
             {
                 StringPrefixes = new string[] { jsonReader.prefix },
                 EnableMentionPrefix = true,
-                EnableDms = true,
-                EnableDefaultHelp = false
+                EnableDms = false,
+                EnableDefaultHelp = true
             };
 
             Commands = Client.UseCommandsNext(commandConfig);
-            Commands.RegisterCommands<Leaderboard>();
+            var slashCommandsConf = Client.UseSlashCommands();
+
+            Commands.RegisterCommands(Assembly.GetExecutingAssembly());
+            slashCommandsConf.RegisterCommands(Assembly.GetExecutingAssembly());
 
             await Client.ConnectAsync();
-            await Task.Delay(-1); // keep running until the program is closed
+            await Task.Delay(-1);
+        }
 
+        private static Task Client_Ready(DiscordClient sender, ReadyEventArgs args)
+        {
+            Console.WriteLine("Bot is online!");
+
+            return Task.CompletedTask;
         }
 
         private static DiscordClient Client
         {
-            get { return m_Client; }
-            set { m_Client = value; }
+            get
+            {
+                return m_Client;
+            }
+            set
+            {
+                m_Client = value;
+            }
         }
 
         private static CommandsNextExtension Commands
@@ -73,17 +92,35 @@ namespace CalcioClash
             {
                 return m_Commands;
             }
-            set 
-            { m_Commands = value; }
+            set
+            {
+                m_Commands = value;
+            }
         }
         public static FootballApiService Api
         {
-            get { return m_Api; }
-            private set { m_Api = value; } 
+            get
+            {
+                return m_Api;
+            }
+
+            private set
+            {
+                m_Api = value;
+            }
         }
-        private static Task ClientReady (DiscordClient i_send , ReadyEventArgs i_args)
+        public static Dictionary<ulong, ServerData> Servers
         {
-            return Task.CompletedTask;
+            get
+            {
+                return m_Servers;
+            }
+
+            private set
+            {
+                m_Servers = value;
+            }
         }
-    } 
+
+    }
 }
