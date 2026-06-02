@@ -146,12 +146,14 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="commands\Prefix\leaderboard.cs" />
+    <Compile Include="commands\Slash\FavoriteTeamSlash.cs" />
     <Compile Include="commands\Slash\LeaderboardSlash.cs" />
     <Compile Include="config\JsonReader.cs" />
     <Compile Include="logic\FootballAPIService.cs" />
     <Compile Include="data\ServerData.cs" />
     <Compile Include="data\User.cs" />
     <Compile Include="logic\LeaderboardLogic.cs" />
+    <Compile Include="logic\TeamAutocompleteProvider.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

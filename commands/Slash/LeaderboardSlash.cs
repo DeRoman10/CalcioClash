@@ -33,10 +33,8 @@ namespace CalcioClash.commands
         [SlashCommand("leaderboard", "Displays the current CalcioClash prediction standings.")]
         public async Task ServerLeaderboardSlash(InteractionContext i_Context)
         {
-            // 1. Ask the exact same logic class to generate the pages
             List<Page> generatedPages = LeaderboardLogic.GeneratePages(i_Context.Guild.Members.Values, i_Context.User);
 
-            // 2. Send the result to Discord
             await SendLeaderboardAsync(i_Context, generatedPages);
         }
     }
