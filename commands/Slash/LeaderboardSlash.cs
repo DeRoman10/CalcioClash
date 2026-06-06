@@ -1,11 +1,12 @@
 ﻿using System.Collections.Generic;
 using System.Threading.Tasks;
+using CalcioClash.logic; // Link to your Logic folder
 using DSharpPlus;
 using DSharpPlus.Entities;
-using DSharpPlus.SlashCommands;
-using DSharpPlus.Interactivity.Extensions;
 using DSharpPlus.Interactivity;
-using CalcioClash.logic; // Link to your Logic folder
+using DSharpPlus.Interactivity.Extensions;
+using DSharpPlus.SlashCommands;
+using DSharpPlus.SlashCommands.Attributes;
 
 namespace CalcioClash.commands
 {
@@ -30,7 +31,8 @@ namespace CalcioClash.commands
             }
         }
 
-        [SlashCommand("leaderboard", "Displays the current CalcioClash prediction standings.")]
+        [SlashCommand("leaderboard", "ADMIN ONLY: Displays the current CalcioClash prediction standings.")]
+        [SlashRequirePermissions(Permissions.Administrator)]
         public async Task ServerLeaderboardSlash(InteractionContext i_Context)
         {
             List<Page> generatedPages = LeaderboardLogic.GeneratePages(i_Context.Guild.Members.Values, i_Context.User);

@@ -35,7 +35,9 @@ namespace CalcioClash
             LoadDatabase();
 
             Api = new FootballApiService(jsonReader.apiKey);
-            await Api.InitializeTeamsAsync();
+            var teamManager = new GetTeams();
+            await teamManager.InitializeTeamsAsync(Api);
+            FixDatabaseSortLocally();
 
 
             var discordConfig = new DiscordConfiguration
@@ -43,7 +45,8 @@ namespace CalcioClash
                 Intents = DiscordIntents.All,
                 Token = jsonReader.token,
                 TokenType = TokenType.Bot,
-                AutoReconnect = true
+                AutoReconnect = true,
+                MinimumLogLevel = Microsoft.Extensions.Logging.LogLevel.Error
             };
 
             Client = new DiscordClient(discordConfig);
@@ -68,7 +71,8 @@ namespace CalcioClash
 
 
             Commands.RegisterCommands(Assembly.GetExecutingAssembly());
-            slashCommandsConf.RegisterCommands(Assembly.GetExecutingAssembly()); 
+            slashCommandsConf.RegisterCommands(Assembly.GetExecutingAssembly());
+
 
             await Client.ConnectAsync();
             await Task.Delay(-1);
@@ -88,6 +92,25 @@ namespace CalcioClash
             else
             {
                 Console.WriteLine("No existing database found. A new one will be created.");
+            }
+        }
+
+        public static void FixDatabaseSortLocally()
+        {
+            string path = "teams_database.json";
+
+            if (File.Exists(path))
+            {
+                string json = File.ReadAllText(path);
+
+
+                List<Team> teams = JsonConvert.DeserializeObject<List<Team>>(json);
+
+                teams.Sort((a, b) => a.Name.CompareTo(b.Name));
+
+                File.WriteAllText(path, JsonConvert.SerializeObject(teams, Formatting.Indented));
+
+                Console.WriteLine("✅ Database successfully sorted locally. 0 API calls used!");
             }
         }
 

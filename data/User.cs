@@ -1,12 +1,12 @@
-﻿using System;
-
-namespace CalcioClash.data
+﻿namespace CalcioClash.data
 {
     public class User
     {
         private ulong m_Id;
         private string m_UserName;
         private int m_score;
+        private int m_TotalPredictions;
+        private int m_ExactScoresGuessed;
 
         public ulong Id
         {
@@ -24,6 +24,18 @@ namespace CalcioClash.data
         {
             get { return m_score; }
             set { m_score = value; }
+        }
+
+        public int TotalPredictions
+        {
+            get { return m_TotalPredictions; }
+            set { m_TotalPredictions = value; }
+        }
+
+        public int ExactScoresGuessed
+        {
+            get { return m_ExactScoresGuessed; }
+            set { m_ExactScoresGuessed = value; }
         }
     }
 }
