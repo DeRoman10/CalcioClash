@@ -4,8 +4,7 @@ using CalcioClash.data;
 using DSharpPlus;
 using DSharpPlus.Entities;
 using DSharpPlus.SlashCommands;
-using DSharpPlus.SlashCommands.Attributes; // Required for Slash Admin Permissions
-
+using DSharpPlus.SlashCommands.Attributes;
 
 namespace CalcioClash.commands
 {
@@ -26,7 +25,7 @@ namespace CalcioClash.commands
             }
 
             Team targetTeam = null;
-            foreach (Team team in Program.Api.CachedTeams)
+            foreach (Team team in Program.Matches.CachedTeams)
             {
                 if (team.Id == teamId)
                 {
@@ -88,9 +87,10 @@ namespace CalcioClash.commands
                 activeServer.FavoriteTeams.Remove(teamIdToRemove);
                 Program.SaveDatabase();
 
-                // Find the name for clean user feedback
                 string teamName = "The selected team";
-                foreach (Team team in Program.Api.CachedTeams)
+
+                // FIXED: Pointing to Program.Matches
+                foreach (Team team in Program.Matches.CachedTeams)
                 {
                     if (team.Id == teamIdToRemove)
                     {
@@ -128,7 +128,8 @@ namespace CalcioClash.commands
 
             foreach (int storedTeamId in activeServer.FavoriteTeams)
             {
-                foreach (Team cacheTeam in Program.Api.CachedTeams)
+                // FIXED: Pointing to Program.Matches
+                foreach (Team cacheTeam in Program.Matches.CachedTeams)
                 {
                     if (cacheTeam.Id == storedTeamId)
                     {
@@ -137,7 +138,7 @@ namespace CalcioClash.commands
                         {
                             primaryTeamLogo = cacheTeam.LogoUrl;
                         }
-                        break; 
+                        break;
                     }
                 }
             }

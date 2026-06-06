@@ -8,7 +8,9 @@ namespace CalcioClash.commands
 {
     public class TeamAutocompleteProvider : IAutocompleteProvider
     {
-        private int k_optionsForTeams = 10;
+        // Added the 'const' keyword here to match the k_ prefix convention!
+        private const int k_OptionsForTeams = 10;
+
         public Task<IEnumerable<DiscordAutoCompleteChoice>> Provider(AutocompleteContext i_Context)
         {
             List<DiscordAutoCompleteChoice> options = new List<DiscordAutoCompleteChoice>();
@@ -17,7 +19,8 @@ namespace CalcioClash.commands
 
             bool filterByTracked = (i_Context.Interaction.Data.Name == "remove_server_team");
 
-            foreach (Team team in Program.Api.CachedTeams)
+            // Pointing to your newly encapsulated MatchManager data
+            foreach (Team team in Program.Matches.CachedTeams)
             {
                 if (filterByTracked)
                 {
@@ -32,7 +35,7 @@ namespace CalcioClash.commands
                     options.Add(new DiscordAutoCompleteChoice(team.Name, team.Id.ToString()));
                 }
 
-                if (options.Count >= k_optionsForTeams) break;
+                if (options.Count >= k_OptionsForTeams) break;
             }
 
             return Task.FromResult<IEnumerable<DiscordAutoCompleteChoice>>(options);

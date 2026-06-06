@@ -13,17 +13,15 @@ namespace CalcioClash.logic
     {
         private readonly string r_TeamsDatabasePath = "teams_database.json";
 
-        public async Task InitializeTeamsAsync(FootballApiService apiService)
+        public async Task InitializeTeamsAsync(MatchManager i_MatchManager)
         {
-            // 1. Try to load from disk first
             if (File.Exists(r_TeamsDatabasePath))
             {
                 string json = File.ReadAllText(r_TeamsDatabasePath);
 
-                // Using JsonConvert to instantly deserialize the JSON into our Team objects!
-                apiService.CachedTeams = JsonConvert.DeserializeObject<List<Team>>(json);
+                i_MatchManager.CachedTeams = JsonConvert.DeserializeObject<List<Team>>(json);
 
-                Console.WriteLine($" Loaded {apiService.CachedTeams.Count} full team objects from local database.");
+                Console.WriteLine($" Loaded {i_MatchManager.CachedTeams.Count} full team objects from local database.");
                 return;
             }
 
@@ -37,13 +35,12 @@ namespace CalcioClash.logic
                 71, 88, 94, 106, 128, 144, 179, 197, 203, 207, 218, 253, 262, 292, 307, 351, 848 // Global Competitions
             };
 
-
             foreach (int leagueId in leaguesToFetch)
             {
                 int targetSeason = GetCorrectSeasonForLeague(leagueId);
 
-                // Ask the dumb messenger for the raw data
-                string rawJson = await apiService.GetRawTeamsFromLeagueAsync(leagueId, targetSeason);
+                // Ask the MatchManager for the raw data
+                string rawJson = await i_MatchManager.GetRawTeamsFromLeagueAsync(leagueId, targetSeason);
 
                 if (!string.IsNullOrEmpty(rawJson))
                 {
@@ -67,7 +64,6 @@ namespace CalcioClash.logic
                                 string teamName = item["team"]["name"].ToString();
                                 string logoUrl = item["team"]["logo"].ToString();
 
-
                                 teamsForThisLeague.Add(new Team
                                 {
                                     Id = teamId,
@@ -82,7 +78,7 @@ namespace CalcioClash.logic
                             foreach (Team newTeam in teamsForThisLeague)
                             {
                                 bool teamExists = false;
-                                foreach (Team existingTeam in apiService.CachedTeams)
+                                foreach (Team existingTeam in i_MatchManager.CachedTeams)
                                 {
                                     if (existingTeam.Id == newTeam.Id)
                                     {
@@ -93,7 +89,7 @@ namespace CalcioClash.logic
 
                                 if (!teamExists)
                                 {
-                                    apiService.CachedTeams.Add(newTeam);
+                                    i_MatchManager.CachedTeams.Add(newTeam);
                                     teamsAddedThisLeague++;
                                 }
                             }
@@ -119,7 +115,7 @@ namespace CalcioClash.logic
             foreach (Team manualTeam in manualTeamsToAdd)
             {
                 bool teamExists = false;
-                foreach (Team existingTeam in apiService.CachedTeams)
+                foreach (Team existingTeam in i_MatchManager.CachedTeams)
                 {
                     if (existingTeam.Id == manualTeam.Id)
                     {
@@ -130,18 +126,17 @@ namespace CalcioClash.logic
 
                 if (!teamExists)
                 {
-                    apiService.CachedTeams.Add(manualTeam);
+                    i_MatchManager.CachedTeams.Add(manualTeam);
                     Console.WriteLine($" 🔴 Added {manualTeam.Name} manually to the database.");
                 }
             }
 
-
-            if (apiService.CachedTeams.Count > 0)
+            if (i_MatchManager.CachedTeams.Count > 0)
             {
-                string jsonToSave = JsonConvert.SerializeObject(apiService.CachedTeams, Formatting.Indented);
+                string jsonToSave = JsonConvert.SerializeObject(i_MatchManager.CachedTeams, Formatting.Indented);
                 File.WriteAllText(r_TeamsDatabasePath, jsonToSave);
 
-                Console.WriteLine($" Successfully downloaded and saved {apiService.CachedTeams.Count} teams to the hard drive!");
+                Console.WriteLine($" Successfully downloaded and saved {i_MatchManager.CachedTeams.Count} teams to the hard drive!");
             }
         }
 

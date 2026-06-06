@@ -21,7 +21,9 @@ namespace CalcioClash
     {
         private static DiscordClient m_Client;
         private static CommandsNextExtension m_Commands;
-        private static FootballApiService m_Api;
+        private static FootballApiClient m_ApiClient;
+        private static SquadManager m_Squads;
+        private static MatchManager m_Matches;
 
         public static Dictionary<ulong, ServerData> m_Servers = new Dictionary<ulong, ServerData>();
 
@@ -34,9 +36,12 @@ namespace CalcioClash
 
             LoadDatabase();
 
-            Api = new FootballApiService(jsonReader.apiKey);
+            ApiClient = new FootballApiClient(jsonReader.apiKey);
+            Squads = new SquadManager(ApiClient);
+            Matches = new MatchManager(ApiClient, Squads);
+
             var teamManager = new GetTeams();
-            await teamManager.InitializeTeamsAsync(Api);
+            await teamManager.InitializeTeamsAsync(Matches);
             FixDatabaseSortLocally();
 
 
@@ -126,22 +131,34 @@ namespace CalcioClash
             return Task.CompletedTask;
         }
 
-        private static DiscordClient Client
+        public static FootballApiClient ApiClient
+        {
+            get { return m_ApiClient; }
+            set { m_ApiClient = value; }
+        }
+
+        public static SquadManager Squads
+        {
+            get { return m_Squads; }
+            set { m_Squads = value; }
+        }
+
+        public static MatchManager Matches
+        {
+            get { return m_Matches; }
+            set { m_Matches = value; }
+        }
+
+        public static DiscordClient Client
         {
             get { return m_Client; }
             set { m_Client = value; }
         }
 
-        private static CommandsNextExtension Commands
+        public static CommandsNextExtension Commands
         {
             get { return m_Commands; }
             set { m_Commands = value; }
-        }
-
-        public static FootballApiService Api
-        {
-            get { return m_Api; }
-            private set { m_Api = value; }
         }
 
         public static Dictionary<ulong, ServerData> Servers
