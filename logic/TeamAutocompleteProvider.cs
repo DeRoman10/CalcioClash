@@ -8,7 +8,6 @@ namespace CalcioClash.commands
 {
     public class TeamAutocompleteProvider : IAutocompleteProvider
     {
-        // Added the 'const' keyword here to match the k_ prefix convention!
         private const int k_OptionsForTeams = 10;
 
         public Task<IEnumerable<DiscordAutoCompleteChoice>> Provider(AutocompleteContext i_Context)
@@ -19,7 +18,6 @@ namespace CalcioClash.commands
 
             bool filterByTracked = (i_Context.Interaction.Data.Name == "remove_server_team");
 
-            // Pointing to your newly encapsulated MatchManager data
             foreach (Team team in Program.Matches.CachedTeams)
             {
                 if (filterByTracked)
@@ -39,6 +37,17 @@ namespace CalcioClash.commands
             }
 
             return Task.FromResult<IEnumerable<DiscordAutoCompleteChoice>>(options);
+        }
+        public static string GetTeamNameById(int i_TeamId)
+        {
+            foreach (Team team in Program.Matches.CachedTeams)
+            {
+                if (team.Id == i_TeamId)
+                {
+                    return team.Name;
+                }
+            }
+            return "Unknown Team";
         }
     }
 }

@@ -30,8 +30,6 @@ namespace CalcioClash.data
         private int? m_AwayRedCards;
         private int? m_HomeTotalShots;
         private int? m_AwayTotalShots;
-        private string m_HomePossession;
-        private string m_AwayPossession;
 
         // --- Core Properties ---
         public int Id
@@ -142,18 +140,6 @@ namespace CalcioClash.data
         {
             get { return m_AwayTotalShots; }
             set { m_AwayTotalShots = value; }
-        }
-
-        public string HomePossession
-        {
-            get { return m_HomePossession; }
-            set { m_HomePossession = value; }
-        }
-
-        public string AwayPossession
-        {
-            get { return m_AwayPossession; }
-            set { m_AwayPossession = value; }
         }
     }
 }

@@ -1,4 +1,6 @@
-﻿namespace CalcioClash.data
+﻿using System.Collections.Generic;
+
+namespace CalcioClash.data
 {
     public class User
     {
@@ -7,6 +9,8 @@
         private int m_score;
         private int m_TotalPredictions;
         private int m_ExactScoresGuessed;
+
+        private Dictionary<int, Prediction> m_MatchPredictions = new Dictionary<int, Prediction>();
 
         public ulong Id
         {
@@ -36,6 +40,12 @@
         {
             get { return m_ExactScoresGuessed; }
             set { m_ExactScoresGuessed = value; }
+        }
+
+        public Dictionary<int, Prediction> MatchPredictions
+        {
+            get { return m_MatchPredictions; }
+            set { m_MatchPredictions = value; }
         }
     }
 }
