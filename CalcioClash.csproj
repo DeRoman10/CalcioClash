@@ -152,6 +152,7 @@
     <Compile Include="commands\Slash\LeaderboardSlash.cs" />
     <Compile Include="commands\Slash\Predict.cs" />
     <Compile Include="commands\Slash\PredictionChannelLoc.cs" />
+    <Compile Include="commands\Slash\RulesConfig.cs" />
     <Compile Include="config\JsonReader.cs" />
     <Compile Include="data\eMatchStatus.cs" />
     <Compile Include="data\FootballPlayer.cs" />
@@ -160,6 +161,7 @@
     <Compile Include="data\PredictionRule.cs" />
     <Compile Include="data\Team.cs" />
     <Compile Include="data\TeamSquad.cs" />
+    <Compile Include="logic\AutomatedEngine.cs" />
     <Compile Include="logic\FootballAPIService.cs" />
     <Compile Include="data\ServerData.cs" />
     <Compile Include="data\User.cs" />
@@ -168,8 +170,10 @@
     <Compile Include="logic\MatchAutocompleteProvider.cs" />
     <Compile Include="logic\MatchManager.cs" />
     <Compile Include="logic\PlayerAutoCompleteProvider.cs" />
+    <Compile Include="logic\PointsCalc.cs" />
     <Compile Include="logic\SquadManager.cs" />
     <Compile Include="logic\TeamAutocompleteProvider.cs" />
+    <Compile Include="logic\Testing.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

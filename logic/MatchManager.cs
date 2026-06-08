@@ -22,10 +22,10 @@ namespace CalcioClash.logic
         private string m_CachedLiveMatches = null;
         private DateTime m_LastFetchTime = DateTime.MinValue;
 
-        private List<Team> m_CachedTeams = new List<Team>();
+        private Dictionary<int, Team> m_CachedTeams = new Dictionary<int, Team>();
 
         public Dictionary<int, Match> UpcomingMatches { get { return m_UpcomingMatches; } set { m_UpcomingMatches = value; } }
-        public List<Team> CachedTeams { get { return m_CachedTeams; } set { m_CachedTeams = value; } }
+        public Dictionary<int, Team> CachedTeams { get { return m_CachedTeams; } set { m_CachedTeams = value; } }
 
         public MatchManager(FootballApiClient i_ApiClient, SquadManager i_SquadManager)
         {
@@ -66,6 +66,8 @@ namespace CalcioClash.logic
                                 HomeScore = item["goals"]["home"].Type != JTokenType.Null ? (int?)item["goals"]["home"] : null,
                                 AwayScore = item["goals"]["away"].Type != JTokenType.Null ? (int?)item["goals"]["away"] : null
                             };
+
+                            // Dictionary ensures NO DUPLICATE match IDs
                             m_UpcomingMatches[matchId] = upcomingMatch;
                             await m_SquadManager.FetchAndCacheSquadAsync(upcomingMatch.HomeTeamId);
                             await m_SquadManager.FetchAndCacheSquadAsync(upcomingMatch.AwayTeamId);
@@ -78,10 +80,21 @@ namespace CalcioClash.logic
 
         public MatchStatus ParseMatchStatus(string i_ApiStatus)
         {
-            if (i_ApiStatus == "1H") return MatchStatus.FirstHalf;
-            if (i_ApiStatus == "2H") return MatchStatus.SecondHalf;
-            if (Enum.TryParse(i_ApiStatus, true, out MatchStatus statusEnum)) return statusEnum;
-            return MatchStatus.NotStarted;
+            switch (i_ApiStatus?.ToUpper())
+            {
+                case "1H": return MatchStatus.FirstHalf;
+                case "2H": return MatchStatus.SecondHalf;
+                case "HT": return MatchStatus.Halftime;
+                case "ET": return MatchStatus.ExtraTime;
+                case "P": return MatchStatus.PenaltyShootout;
+                case "FT": return MatchStatus.FullTime;
+                case "AET": return MatchStatus.AfterExtraTime;
+                case "PEN": return MatchStatus.AfterPenalties;
+                case "PST": return MatchStatus.Postponed;
+                case "CANC": return MatchStatus.Cancelled;
+                case "ABD": return MatchStatus.Abandoned;
+                default: return MatchStatus.NotStarted;
+            }
         }
 
         private void SaveUpcomingMatchesToDisk()
@@ -103,7 +116,6 @@ namespace CalcioClash.logic
                 if (File.Exists(r_CacheFilePath))
                 {
                     DateTime fileAge = File.GetLastWriteTimeUtc(r_CacheFilePath);
-
                     if ((DateTime.UtcNow - fileAge) < r_CacheDuration)
                     {
                         m_CachedLiveMatches = File.ReadAllText(r_CacheFilePath);
@@ -112,10 +124,7 @@ namespace CalcioClash.logic
                     }
                 }
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"WARNING: Failed to read live match cache file: {ex.Message}");
-            }
+            catch (Exception ex) { Console.WriteLine($"WARNING: Failed to read live match cache file: {ex.Message}"); }
         }
 
         public async Task<string> GetRawTeamsFromLeagueAsync(int i_LeagueId, int i_Season)

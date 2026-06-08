@@ -25,7 +25,7 @@ namespace CalcioClash.commands
             }
 
             Team targetTeam = null;
-            foreach (Team team in Program.Matches.CachedTeams)
+            foreach (Team team in Program.Matches.CachedTeams.Values)
             {
                 if (team.Id == teamId)
                 {
@@ -90,7 +90,7 @@ namespace CalcioClash.commands
                 string teamName = "The selected team";
 
                 // FIXED: Pointing to Program.Matches
-                foreach (Team team in Program.Matches.CachedTeams)
+                foreach (Team team in Program.Matches.CachedTeams.Values)
                 {
                     if (team.Id == teamIdToRemove)
                     {
@@ -129,7 +129,7 @@ namespace CalcioClash.commands
             foreach (int storedTeamId in activeServer.FavoriteTeams)
             {
                 // FIXED: Pointing to Program.Matches
-                foreach (Team cacheTeam in Program.Matches.CachedTeams)
+                foreach (Team cacheTeam in Program.Matches.CachedTeams.Values)
                 {
                     if (cacheTeam.Id == storedTeamId)
                     {

@@ -5,18 +5,36 @@
         private string m_RuleName;
         private int m_BasePoints;
         private bool m_IsArrayInput;
-        private int m_MaxSelections = 1;
+        private int m_MaxSelections;
+        private int m_PenaltyPoints;
+
+        public PredictionRule(string i_RuleName, int i_BasePoints, bool i_IsArrayInput, int i_MaxSelections = 99, int i_PenaltyPoints = 0)
+        {
+            m_RuleName = i_RuleName;
+            m_BasePoints = i_BasePoints;
+            m_IsArrayInput = i_IsArrayInput;
+
+            if (i_IsArrayInput)
+            {
+                m_MaxSelections = i_MaxSelections;
+                m_PenaltyPoints = i_PenaltyPoints;
+            }
+            else
+            {
+                m_MaxSelections = 1;
+                m_PenaltyPoints = 0;
+            }
+        }
 
         public string RuleName
         {
             get { return m_RuleName; }
             set { m_RuleName = value; }
         }
-
         public int BasePoints
         {
             get { return m_BasePoints; }
-            set { m_BasePoints = value; }
+            set { m_BasePoints = value < 0 ? 0 : value; }
         }
 
         public bool IsArrayInput
@@ -29,6 +47,12 @@
         {
             get { return m_MaxSelections; }
             set { m_MaxSelections = value; }
+        }
+
+        public int PenaltyPoints
+        {
+            get { return m_PenaltyPoints; }
+            set { m_PenaltyPoints = value < 0 ? 0 : value; }
         }
     }
 }

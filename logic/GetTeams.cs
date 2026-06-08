@@ -19,7 +19,28 @@ namespace CalcioClash.logic
             {
                 string json = File.ReadAllText(r_TeamsDatabasePath);
 
-                i_MatchManager.CachedTeams = JsonConvert.DeserializeObject<List<Team>>(json);
+                try
+                {
+                    // 1. Try loading it in the new Dictionary format
+                    i_MatchManager.CachedTeams = JsonConvert.DeserializeObject<Dictionary<int, Team>>(json);
+                }
+                catch (JsonSerializationException)
+                {
+                    // 2. MIGRATION BLOCK: If it fails, it means the file is still in the old List format!
+                    Console.WriteLine(" Old database format detected. Migrating List to Dictionary...");
+
+                    List<Team> oldListFormat = JsonConvert.DeserializeObject<List<Team>>(json);
+                    i_MatchManager.CachedTeams = new Dictionary<int, Team>();
+
+                    foreach (Team team in oldListFormat)
+                    {
+                        i_MatchManager.CachedTeams[team.Id] = team;
+                    }
+
+                    // Save it immediately so it's a Dictionary next time you boot up
+                    File.WriteAllText(r_TeamsDatabasePath, JsonConvert.SerializeObject(i_MatchManager.CachedTeams, Formatting.Indented));
+                    Console.WriteLine(" Migration complete!");
+                }
 
                 Console.WriteLine($" Loaded {i_MatchManager.CachedTeams.Count} full team objects from local database.");
                 return;
@@ -56,45 +77,29 @@ namespace CalcioClash.logic
 
                         if (responseArray != null && responseArray.HasValues)
                         {
-                            List<Team> teamsForThisLeague = new List<Team>();
+                            int teamsAddedThisLeague = 0;
 
                             foreach (JToken item in responseArray)
                             {
                                 int teamId = (int)item["team"]["id"];
-                                string teamName = item["team"]["name"].ToString();
-                                string logoUrl = item["team"]["logo"].ToString();
 
-                                teamsForThisLeague.Add(new Team
+                                // Check dictionary to avoid duplicates
+                                if (!i_MatchManager.CachedTeams.ContainsKey(teamId))
                                 {
-                                    Id = teamId,
-                                    Name = teamName,
-                                    LogoUrl = logoUrl
-                                });
-                            }
+                                    string teamName = item["team"]["name"].ToString();
+                                    string logoUrl = item["team"]["logo"].ToString();
 
-                            teamsForThisLeague.Sort((teamA, teamB) => teamA.Name.CompareTo(teamB.Name));
-
-                            int teamsAddedThisLeague = 0;
-                            foreach (Team newTeam in teamsForThisLeague)
-                            {
-                                bool teamExists = false;
-                                foreach (Team existingTeam in i_MatchManager.CachedTeams)
-                                {
-                                    if (existingTeam.Id == newTeam.Id)
+                                    i_MatchManager.CachedTeams[teamId] = new Team
                                     {
-                                        teamExists = true;
-                                        break;
-                                    }
-                                }
-
-                                if (!teamExists)
-                                {
-                                    i_MatchManager.CachedTeams.Add(newTeam);
+                                        Id = teamId,
+                                        Name = teamName,
+                                        LogoUrl = logoUrl
+                                    };
                                     teamsAddedThisLeague++;
                                 }
                             }
 
-                            Console.WriteLine($" League {leagueId} fully loaded ({teamsAddedThisLeague} new teams cached and sorted).");
+                            Console.WriteLine($" League {leagueId} fully loaded ({teamsAddedThisLeague} new teams cached).");
                         }
                     }
                 }
@@ -114,19 +119,9 @@ namespace CalcioClash.logic
 
             foreach (Team manualTeam in manualTeamsToAdd)
             {
-                bool teamExists = false;
-                foreach (Team existingTeam in i_MatchManager.CachedTeams)
+                if (!i_MatchManager.CachedTeams.ContainsKey(manualTeam.Id))
                 {
-                    if (existingTeam.Id == manualTeam.Id)
-                    {
-                        teamExists = true;
-                        break;
-                    }
-                }
-
-                if (!teamExists)
-                {
-                    i_MatchManager.CachedTeams.Add(manualTeam);
+                    i_MatchManager.CachedTeams[manualTeam.Id] = manualTeam;
                     Console.WriteLine($" 🔴 Added {manualTeam.Name} manually to the database.");
                 }
             }

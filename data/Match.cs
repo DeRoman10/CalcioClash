@@ -65,13 +65,33 @@ namespace CalcioClash.data
         public int? HomeScore
         {
             get { return m_HomeScore; }
-            set { m_HomeScore = value; }
+            set
+            {
+                if (value.HasValue && value.Value < 0)
+                {
+                    m_HomeScore = 0;
+                }
+                else
+                {
+                    m_HomeScore = value;
+                }
+            }
         }
 
         public int? AwayScore
         {
             get { return m_AwayScore; }
-            set { m_AwayScore = value; }
+            set
+            {
+                if (value.HasValue && value.Value < 0)
+                {
+                    m_AwayScore = 0;
+                }
+                else
+                {
+                    m_AwayScore = value;
+                }
+            }
         }
 
         // --- Player Event Properties ---

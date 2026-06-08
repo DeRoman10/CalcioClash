@@ -18,7 +18,7 @@ namespace CalcioClash.commands
 
             bool filterByTracked = (i_Context.Interaction.Data.Name == "remove_server_team");
 
-            foreach (Team team in Program.Matches.CachedTeams)
+            foreach (Team team in Program.Matches.CachedTeams.Values)
             {
                 if (filterByTracked)
                 {
@@ -40,12 +40,9 @@ namespace CalcioClash.commands
         }
         public static string GetTeamNameById(int i_TeamId)
         {
-            foreach (Team team in Program.Matches.CachedTeams)
+            if (Program.Matches.CachedTeams.TryGetValue(i_TeamId, out Team team))
             {
-                if (team.Id == i_TeamId)
-                {
-                    return team.Name;
-                }
+                return team.Name;
             }
             return "Unknown Team";
         }

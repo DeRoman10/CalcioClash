@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using CalcioClash.data;
 using CalcioClash.logic;
@@ -12,21 +13,21 @@ namespace CalcioClash.commands
     {
         [SlashCommand("predict", "Place your prediction for an upcoming match!")]
         public async Task PredictMatchAsync(InteractionContext i_Context,
-            [Option("match_id", "The ID of the match")] long i_MatchId,
+            [Autocomplete(typeof(MatchAutocompleteProvider))]
+            [Option("match", "Select the match you want to predict!")] string i_MatchSelection,
+
             [Option("home_score", "Home team goals (REQUIRED)")] long i_HomeScore,
             [Option("away_score", "Away team goals (REQUIRED)")] long i_AwayScore,
 
-            // --- Player Predictions plugged into your Autocomplete ---
             [Autocomplete(typeof(PlayerAutocompleteProvider))]
-            [Option("goalscorers", "Comma-separated names (e.g., Dybala, Lukaku)")] string i_Goalscorers = null,
+            [Option("goalscorers", "Start typing to search players! Use commas for multiple.")] string i_Goalscorers = null,
 
             [Autocomplete(typeof(PlayerAutocompleteProvider))]
-            [Option("assisters", "Comma-separated names")] string i_Assisters = null,
+            [Option("assisters", "Start typing to search players! Use commas for multiple.")] string i_Assisters = null,
 
             [Autocomplete(typeof(PlayerAutocompleteProvider))]
-            [Option("mvp", "Match MVP name")] string i_Mvp = null,
+            [Option("mvp", "Start typing to search for the MVP!")] string i_Mvp = null,
 
-            // --- Deep Stats ---
             [Option("home_corners", "Home team total corners")] long? i_HomeCorners = null,
             [Option("away_corners", "Away team total corners")] long? i_AwayCorners = null,
             [Option("home_yellows", "Home team yellow cards")] long? i_HomeYellows = null,
@@ -38,9 +39,16 @@ namespace CalcioClash.commands
         {
             ulong serverId = i_Context.Guild.Id;
             ulong userId = i_Context.User.Id;
-            int matchId = (int)i_MatchId;
 
-            // 1. Setup Checks
+            int matchId = -1;
+            if (!int.TryParse(i_MatchSelection, out int parsedId))
+            {
+                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
+                    new DiscordInteractionResponseBuilder().WithContent("❌ Invalid match selection. Please select an option from the list!").AsEphemeral(true));
+                return;
+            }
+            matchId = parsedId;
+
             if (!Program.Servers.ContainsKey(serverId))
             {
                 await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
@@ -51,42 +59,38 @@ namespace CalcioClash.commands
             if (!Program.Matches.UpcomingMatches.ContainsKey(matchId))
             {
                 await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
-                    new DiscordInteractionResponseBuilder().WithContent("❌ That Match ID doesn't exist or isn't open for betting yet.").AsEphemeral(true));
+                    new DiscordInteractionResponseBuilder().WithContent("❌ That match doesn't exist or isn't open for betting anymore.").AsEphemeral(true));
                 return;
             }
 
             ServerData serverData = Program.Servers[serverId];
             Match currentMatch = Program.Matches.UpcomingMatches[matchId];
 
-            // 2. Initialize User
             if (!serverData.ServerUsers.ContainsKey(userId))
             {
                 serverData.ServerUsers.Add(userId, new User { Id = userId, Username = i_Context.User.Username, Score = 0 });
             }
             User activeUser = serverData.ServerUsers[userId];
 
-            // 3. Translate the comma-separated strings into Player IDs
-            List<int> goalscorerIds = ParsePlayerNamesToIds(currentMatch, i_Goalscorers);
-            List<int> assisterIds = ParsePlayerNamesToIds(currentMatch, i_Assisters);
+            // 1. Parse the comma-separated IDs (Fixes the empty JSON array issue)
+            List<int> goalscorerIds = PlayerAutocompleteProvider.ParseCommaSeparatedIds(i_Goalscorers);
+            List<int> assisterIds = PlayerAutocompleteProvider.ParseCommaSeparatedIds(i_Assisters);
 
             int? mvpId = null;
-            List<int> mvpList = ParsePlayerNamesToIds(currentMatch, i_Mvp);
+            List<int> mvpList = PlayerAutocompleteProvider.ParseCommaSeparatedIds(i_Mvp);
             if (mvpList.Count > 0)
             {
-                mvpId = mvpList[0]; // MVP is only one player
+                mvpId = mvpList[0];
             }
 
-            // 4. Build the Final Prediction Object
             Prediction newPrediction = new Prediction
             {
                 MatchId = matchId,
                 HomeScore = (int)i_HomeScore,
                 AwayScore = (int)i_AwayScore,
-
                 GoalscorerIds = goalscorerIds,
                 AssisterIds = assisterIds,
                 MvpPlayerId = mvpId,
-
                 HomeCorners = (int?)i_HomeCorners,
                 AwayCorners = (int?)i_AwayCorners,
                 HomeYellowCards = (int?)i_HomeYellows,
@@ -97,71 +101,48 @@ namespace CalcioClash.commands
                 AwayTotalShots = (int?)i_AwayShots
             };
 
+            // 2. Fix the Total Predictions counter
+            if (!activeUser.MatchPredictions.ContainsKey(matchId))
+            {
+                activeUser.TotalPredictions += 1;
+            }
             activeUser.MatchPredictions[matchId] = newPrediction;
-            activeUser.TotalPredictions += 1;
             Program.SaveDatabase();
 
-            // 5. Build the Dynamic Confirmation Message
-            string confirmationText = $"✅ **Bet placed for Match {matchId}!**\n";
-            confirmationText += $"🎯 **Score:** {i_HomeScore} - {i_AwayScore}\n";
+            // 3. Build the Display Strings (Converting IDs back to Names for the UI)
+            string homeTeamName = TeamAutocompleteProvider.GetTeamNameById(currentMatch.HomeTeamId);
+            string awayTeamName = TeamAutocompleteProvider.GetTeamNameById(currentMatch.AwayTeamId);
 
-            if (i_Goalscorers != null) confirmationText += $"⚽ **Scorers:** {i_Goalscorers}\n";
-            if (i_Assisters != null) confirmationText += $"👟 **Assists:** {i_Assisters}\n";
-            if (i_Mvp != null) confirmationText += $"⭐ **MVP:** {i_Mvp}\n";
-            if (i_HomeCorners != null || i_AwayCorners != null) confirmationText += $"⛳ **Corners:** {i_HomeCorners ?? 0} | {i_AwayCorners ?? 0}\n";
-            if (i_HomeYellows != null || i_AwayYellows != null) confirmationText += $"🟨 **Yellows:** {i_HomeYellows ?? 0} | {i_AwayYellows ?? 0}\n";
+            string confirmationText = $"✅ **Bet successfully registered for {homeTeamName} vs {awayTeamName}!**\n";
+            confirmationText += $"🎯 **Predicted Score:** {i_HomeScore} - {i_AwayScore}\n";
 
+            if (goalscorerIds.Count > 0)
+            {
+                List<string> names = new List<string>();
+                foreach (int id in goalscorerIds) names.Add(PlayerAutocompleteProvider.GetPlayerNameById(id));
+                confirmationText += $"⚽ **Scorers:** {string.Join(", ", names)}\n";
+            }
+
+            if (assisterIds.Count > 0)
+            {
+                List<string> names = new List<string>();
+                foreach (int id in assisterIds) names.Add(PlayerAutocompleteProvider.GetPlayerNameById(id));
+                confirmationText += $"👟 **Assists:** {string.Join(", ", names)}\n";
+            }
+
+            if (mvpId.HasValue)
+            {
+                confirmationText += $"⭐ **MVP:** {PlayerAutocompleteProvider.GetPlayerNameById(mvpId.Value)}\n";
+            }
+
+            if (i_HomeCorners != null || i_AwayCorners != null) confirmationText += $"⛳ **Corners:** {i_HomeCorners ?? 0} - {i_AwayCorners ?? 0}\n";
+            if (i_HomeYellows != null || i_AwayYellows != null) confirmationText += $"🟨 **Yellows:** {i_HomeYellows ?? 0} - {i_AwayYellows ?? 0}\n";
+            if (i_HomeReds != null || i_AwayReds != null) confirmationText += $"🟥 **Reds:** {i_HomeReds ?? 0} - {i_AwayReds ?? 0}\n";
+
+            // 4. AsEphemeral(false) ensures everyone in the channel sees the slip
             await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
-                new DiscordInteractionResponseBuilder().WithContent(confirmationText).AsEphemeral(true));
+                new DiscordInteractionResponseBuilder().WithContent(confirmationText).AsEphemeral(false));
         }
 
-        // --- HELPER FUNCTION: String to IDs ---
-        private List<int> ParsePlayerNamesToIds(Match i_Match, string i_InputString)
-        {
-            List<int> foundIds = new List<int>();
-
-            if (string.IsNullOrWhiteSpace(i_InputString))
-            {
-                return foundIds;
-            }
-
-            string[] names = i_InputString.Split(',');
-
-            for (int i = 0; i < names.Length; i++)
-            {
-                string cleanName = names[i].Trim().ToLower();
-                if (string.IsNullOrWhiteSpace(cleanName))
-                {
-                    continue;
-                }
-
-                // Check Home Team
-                if (Program.Squads.CachedSquads.ContainsKey(i_Match.HomeTeamId))
-                {
-                    foreach (Player player in Program.Squads.CachedSquads[i_Match.HomeTeamId].Players)
-                    {
-                        if (player.Name.ToLower() == cleanName)
-                        {
-                            foundIds.Add(player.Id);
-                            break;
-                        }
-                    }
-                }
-
-                // Check Away Team
-                if (Program.Squads.CachedSquads.ContainsKey(i_Match.AwayTeamId))
-                {
-                    foreach (Player player in Program.Squads.CachedSquads[i_Match.AwayTeamId].Players)
-                    {
-                        if (player.Name.ToLower() == cleanName)
-                        {
-                            foundIds.Add(player.Id);
-                            break;
-                        }
-                    }
-                }
-            }
-            return foundIds;
-        }
     }
 }

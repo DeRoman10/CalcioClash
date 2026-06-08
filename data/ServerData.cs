@@ -12,7 +12,25 @@ namespace CalcioClash.data
         private ulong m_LeaderboardChannelId;
         private ulong m_BotUpdatesChannelId;
 
-        private Dictionary<string, PredictionRule> m_DefaultPredictionRules = new Dictionary<string, PredictionRule>();
+        private Dictionary<string, PredictionRule> m_PredictionRules = new Dictionary<string, PredictionRule>();
+        private List<int> m_AnnouncedMatches = new List<int>();
+
+        public ServerData()
+        {
+            InitializeDefaultRules();
+        }
+
+        private void InitializeDefaultRules()
+        {
+            m_PredictionRules.Add("ExactScore", new PredictionRule("Exact Score", 0, false));
+            m_PredictionRules.Add("RightResult", new PredictionRule("Right Result", 0, false));
+            m_PredictionRules.Add("MVP", new PredictionRule("Match MVP", 0, false));
+            m_PredictionRules.Add("YellowCards", new PredictionRule("Total Yellow Cards", 0, false));
+            m_PredictionRules.Add("RedCards", new PredictionRule("Total Red Cards", 0, false));
+            m_PredictionRules.Add("Corners", new PredictionRule("Total Corners", 0, false));
+            m_PredictionRules.Add("Goalscorer", new PredictionRule("Goalscorer", 0, true, 99, 2));
+            m_PredictionRules.Add("Assister", new PredictionRule("Assister", 0, true, 99, 2));
+        }
 
         public ulong ServerId
         {
@@ -49,11 +67,18 @@ namespace CalcioClash.data
             get { return m_BotUpdatesChannelId; }
             set { m_BotUpdatesChannelId = value; }
         }
-
-        public Dictionary<string, PredictionRule> DefaultPredictionRules
+        public Dictionary<string, PredictionRule> PredictionRules
         {
-            get { return m_DefaultPredictionRules; }
-            set { m_DefaultPredictionRules = value; }
+            get { return m_PredictionRules; }
+            set { m_PredictionRules = value; }
+        }
+        public List<int> AnnouncedMatches
+        {
+            get {
+                if (m_AnnouncedMatches == null) m_AnnouncedMatches = new List<int>();
+                return m_AnnouncedMatches; 
+                }
+            set { m_AnnouncedMatches = value; }
         }
     }
 }

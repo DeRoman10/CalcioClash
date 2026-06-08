@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using CalcioClash.data;
 using DSharpPlus.Entities;
@@ -15,24 +16,49 @@ namespace CalcioClash.logic
             string userInput = i_Context.OptionValue?.ToString() ?? "";
             string[] parts = userInput.Split(',');
             string currentSearchTerm = parts[parts.Length - 1].Trim().ToLower();
-            string baseString = GetBaseString(parts);
+
             int matchId = ExtractMatchIdFromContext(i_Context);
+            List<Player> roster = FetchRoster(matchId);
 
-            List<string> rosterNames = FetchRosterNames(matchId);
+            string baseDisplayString = "";
+            string baseValueString = "";
 
-            List<DiscordAutoCompleteChoice> options = BuildFilteredChoices(rosterNames, currentSearchTerm, baseString);
+            HashSet<int> selectedPlayerIds = new HashSet<int>();
 
-            return Task.FromResult<IEnumerable<DiscordAutoCompleteChoice>>(options);
-        }
-
-        private string GetBaseString(string[] i_Parts)
-        {
-            string baseString = "";
-            for (int i = 0; i < i_Parts.Length - 1; i++)
+            for (int i = 0; i < parts.Length - 1; i++)
             {
-                baseString += i_Parts[i].Trim() + ", ";
+                string partName = parts[i].Trim();
+                baseDisplayString += partName + ", ";
+
+                Player foundPlayer = roster.Find(p => p.Name.Equals(partName, StringComparison.OrdinalIgnoreCase));
+                if (foundPlayer != null)
+                {
+                    baseValueString += foundPlayer.Id + ",";
+                    selectedPlayerIds.Add(foundPlayer.Id); 
+                }
+                else
+                {
+                    baseValueString += partName + ",";
+                }
             }
-            return baseString;
+
+            List<DiscordAutoCompleteChoice> options = new List<DiscordAutoCompleteChoice>();
+            int count = 0;
+
+            foreach (Player player in roster)
+            {
+                if (!selectedPlayerIds.Contains(player.Id) && player.Name.ToLower().Contains(currentSearchTerm))
+                {
+                    string displayName = baseDisplayString + player.Name;
+                    string displayValue = baseValueString + player.Id.ToString();
+
+                    options.Add(new DiscordAutoCompleteChoice(displayName, displayValue));
+
+                    count++;
+                    if (count >= k_OptionsForPlayers) break;
+                }
+            }
+            return Task.FromResult<IEnumerable<DiscordAutoCompleteChoice>>(options);
         }
 
         private int ExtractMatchIdFromContext(AutocompleteContext i_Context)
@@ -41,19 +67,55 @@ namespace CalcioClash.logic
             {
                 if (option.Name == "match_id")
                 {
-                    if (long.TryParse(option.Value?.ToString(), out long parsedMatchId))
+                    if (int.TryParse(option.Value?.ToString(), out int parsedId))
                     {
-                        return (int)parsedMatchId;
+                        return parsedId;
                     }
-                    break;
                 }
             }
             return -1;
         }
 
-        private List<string> FetchRosterNames(int i_MatchId)
+        public static List<int> ParseCommaSeparatedIds(string i_InputString)
         {
-            List<string> rosterNames = new List<string>();
+            List<int> foundIds = new List<int>();
+
+            if (string.IsNullOrWhiteSpace(i_InputString))
+            {
+                return foundIds;
+            }
+
+            string[] idStrings = i_InputString.Split(',');
+
+            for (int i = 0; i < idStrings.Length; i++)
+            {
+                if (int.TryParse(idStrings[i].Trim(), out int parsedId))
+                {
+                    foundIds.Add(parsedId);
+                }
+            }
+
+            return foundIds;
+        }
+
+        public static string GetPlayerNameById(int i_PlayerId)
+        {
+            foreach (var squad in Program.Squads.CachedSquads.Values)
+            {
+                foreach (var player in squad.Players)
+                {
+                    if (player.Id == i_PlayerId)
+                    {
+                        return player.Name;
+                    }
+                }
+            }
+            return "Unknown Player";
+        }
+
+        private List<Player> FetchRoster(int i_MatchId)
+        {
+            List<Player> roster = new List<Player>();
 
             if (i_MatchId != -1 && Program.Matches.UpcomingMatches.ContainsKey(i_MatchId))
             {
@@ -62,17 +124,13 @@ namespace CalcioClash.logic
                 if (Program.Squads.CachedSquads.ContainsKey(currentMatch.HomeTeamId))
                 {
                     foreach (Player player in Program.Squads.CachedSquads[currentMatch.HomeTeamId].Players)
-                    {
-                        rosterNames.Add(player.Name);
-                    }
+                        roster.Add(player);
                 }
 
                 if (Program.Squads.CachedSquads.ContainsKey(currentMatch.AwayTeamId))
                 {
                     foreach (Player player in Program.Squads.CachedSquads[currentMatch.AwayTeamId].Players)
-                    {
-                        rosterNames.Add(player.Name);
-                    }
+                        roster.Add(player);
                 }
             }
             else
@@ -80,48 +138,10 @@ namespace CalcioClash.logic
                 foreach (KeyValuePair<int, TeamSquad> kvp in Program.Squads.CachedSquads)
                 {
                     foreach (Player player in kvp.Value.Players)
-                    {
-                        rosterNames.Add(player.Name);
-                    }
+                        roster.Add(player);
                 }
             }
-
-            return rosterNames;
-        }
-
-        private List<DiscordAutoCompleteChoice> BuildFilteredChoices(List<string> i_RosterNames, string i_SearchTerm, string i_BaseString)
-        {
-            List<DiscordAutoCompleteChoice> options = new List<DiscordAutoCompleteChoice>();
-            List<string> addedNames = new List<string>(); // Used to prevent duplicates
-
-            foreach (string playerName in i_RosterNames)
-            {
-                if (playerName.ToLower().Contains(i_SearchTerm))
-                {
-                    bool alreadyAdded = false;
-                    foreach (string added in addedNames)
-                    {
-                        if (added == playerName)
-                        {
-                            alreadyAdded = true;
-                            break;
-                        }
-                    }
-
-                    if (!alreadyAdded)
-                    {
-                        addedNames.Add(playerName);
-                        string finalChoiceString = i_BaseString + playerName;
-                        options.Add(new DiscordAutoCompleteChoice(finalChoiceString, finalChoiceString));
-
-                        if (options.Count >= k_OptionsForPlayers)
-                        {
-                            break; // Stop once we hit the Discord UI limit
-                        }
-                    }
-                }
-            }
-            return options;
+            return roster;
         }
     }
 }
