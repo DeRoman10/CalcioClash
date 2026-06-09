@@ -86,7 +86,7 @@ namespace CalcioClash.logic
                 Id = 8882,
                 HomeTeamId = 489, // Milan
                 AwayTeamId = 497, // Roma
-                MatchDate = DateTime.UtcNow.AddDays(7).AddHours(3),
+                MatchDate = DateTime.UtcNow.AddDays(7),
                 Status = MatchStatus.NotStarted,
                 HomeScore = 0,
                 AwayScore = 0
