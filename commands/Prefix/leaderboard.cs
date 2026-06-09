@@ -1,10 +1,12 @@
 ﻿using System.Collections.Generic;
 using System.Threading.Tasks;
+using CalcioClash.logic;
+using DSharpPlus;
 using DSharpPlus.CommandsNext;
 using DSharpPlus.CommandsNext.Attributes;
-using DSharpPlus.Interactivity.Extensions;
+using DSharpPlus.Entities;
 using DSharpPlus.Interactivity;
-using CalcioClash.logic;
+using DSharpPlus.Interactivity.Extensions;
 
 namespace CalcioClash.commands
 {
@@ -24,10 +26,28 @@ namespace CalcioClash.commands
 
         [Command("leaderboard")]
         [Description("Displays the current CalcioClash prediction standings.")]
+
         public async Task ServerLeaderboard(CommandContext i_Context)
         {
-            List<Page> generatedPages = LeaderboardLogic.GeneratePages(i_Context.Guild.Members.Values, i_Context.User);
+            ulong serverId = i_Context.Guild.Id;
 
+            if (!Program.Servers.ContainsKey(serverId))
+            {
+                await i_Context.RespondAsync("⚠️ No data found. Make sure the bot is set up in this server first!");
+                return;
+            }
+
+            data.ServerData thisServerData = Program.Servers[serverId];
+
+            List<Page> generatedPages = LeaderboardLogic.GeneratePages(thisServerData, i_Context.User);
+
+            if (generatedPages.Count == 0)
+            {
+                await i_Context.RespondAsync("The leaderboard is currently empty. Start predicting to earn points!");
+                return;
+            }
+
+            // 5. Send it
             await SendLeaderboardAsync(i_Context, generatedPages);
         }
     }

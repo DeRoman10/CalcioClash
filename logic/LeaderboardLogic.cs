@@ -13,28 +13,6 @@ namespace CalcioClash.logic
             return i_PlayerTwo.Score.CompareTo(i_PlayerOne.Score);
         }
 
-        // for testing
-        private static List<User> GetMockLeaderboardData(IEnumerable<DiscordMember> i_ServerMembers)
-        {
-            var randomGenerator = new Random();
-            List<User> leaderboardData = new List<User>();
-
-            foreach (DiscordMember guildMember in i_ServerMembers)
-            {
-                User newPlayer = new User();
-                newPlayer.Score = randomGenerator.Next(0, 50);
-                if (newPlayer.Score > 0)
-                {
-                    newPlayer.Id = guildMember.Id;
-                    newPlayer.Username = guildMember.DisplayName;
-
-                    leaderboardData.Add(newPlayer);
-                }
-            }
-
-            return leaderboardData;
-        }
-
         private static int CalculateTotalPages(int i_TotalPlayers, int i_PlayersPerPage)
         {
             double exactPageCount = (double)i_TotalPlayers / i_PlayersPerPage;
@@ -145,9 +123,17 @@ namespace CalcioClash.logic
             return "You are not ranked yet.";
         }
 
-        public static List<Page> GeneratePages(IEnumerable<DiscordMember> i_ServerMembers, DiscordUser i_RequestingUser)
+        public static List<Page> GeneratePages(ServerData i_ServerData, DiscordUser i_RequestingUser)
         {
-            List<User> leaderboardData = GetMockLeaderboardData(i_ServerMembers);
+            List<User> leaderboardData = new List<User>();
+            foreach (KeyValuePair<ulong, User> userKvp in i_ServerData.ServerUsers)
+            {
+                // Only add players who actually have more than 0 points
+                if (userKvp.Value.Score > 0)
+                {
+                    leaderboardData.Add(userKvp.Value);
+                }
+            }
             leaderboardData.Sort(ComparePlayerPointsDescending);
 
             string userRankString = BuildUserLeaderboard(leaderboardData, i_RequestingUser.Id);

@@ -14,68 +14,107 @@ namespace CalcioClash.logic
 
         public static void StartEngine()
         {
-            // Set the timer to wake up and run every 5 minutes (300,000 milliseconds)
             s_EngineTimer = new Timer(300000);
-            s_EngineTimer.Elapsed += async (sender, e) => await RunCycleAsync();
+
+            s_EngineTimer.AutoReset = false;
+
+            s_EngineTimer.Elapsed += EngineTimer_Elapsed;
+
             s_EngineTimer.Start();
+            _= RunCycleAsync();
 
             Console.WriteLine("⚙️ Automated Engine started! Scanning in background...");
         }
 
+        private static async void EngineTimer_Elapsed(object sender, ElapsedEventArgs e)
+        {
+            await RunCycleAsync();
+        }
+
         private static async Task RunCycleAsync()
         {
-            // Loop through every server that has the bot installed
-            foreach (KeyValuePair<ulong, ServerData> serverKvp in Program.Servers)
+            try
             {
-                ServerData serverData = serverKvp.Value;
-
-                // If they haven't set up a prediction channel or tracked teams, skip them
-                if (serverData.PredictionChannelId == 0 || serverData.FavoriteTeams.Count == 0)
+                foreach (KeyValuePair<ulong, ServerData> serverKvp in Program.Servers)
                 {
-                    continue;
-                }
+                    ServerData serverData = serverKvp.Value;
 
-                try
-                {
-                    DiscordChannel targetChannel = await Program.Client.GetChannelAsync(serverData.PredictionChannelId);
-
-                    // Scan all upcoming matches in the database
-                    foreach (KeyValuePair<int, Match> matchKvp in Program.Matches.UpcomingMatches)
+                    if (serverData.PredictionChannelId == 0 || serverData.FavoriteTeams.Count == 0)
                     {
-                        Match match = matchKvp.Value;
+                        continue;
+                    }
 
-                        // 1. Is this match happening soon? (Within 7 days)
-                        TimeSpan timeUntilMatch = match.MatchDate - DateTime.UtcNow;
-                        if (timeUntilMatch.TotalDays > 7 || timeUntilMatch.TotalSeconds < 0) continue;
+                    try
+                    {
+                        DiscordChannel targetChannel = await Program.Client.GetChannelAsync(serverData.PredictionChannelId);
 
-                        // 2. Is it a team this specific server tracks?
-                        bool isTracked = serverData.FavoriteTeams.Contains(match.HomeTeamId) ||
-                                         serverData.FavoriteTeams.Contains(match.AwayTeamId);
-                        if (!isTracked) continue;
+                        foreach (KeyValuePair<int, Match> matchKvp in Program.Matches.UpcomingMatches)
+                        {
+                            Match match = matchKvp.Value;
 
-                        // 3. Has the bot ALREADY announced this match to this server?
-                        if (serverData.AnnouncedMatches.Contains(match.Id)) continue;
+                            TimeSpan timeUntilMatch = match.MatchDate - DateTime.UtcNow;
 
-                        // --- POST THE ANNOUNCEMENT ---
-                        string homeName = TeamAutocompleteProvider.GetTeamNameById(match.HomeTeamId);
-                        string awayName = TeamAutocompleteProvider.GetTeamNameById(match.AwayTeamId);
+                            string homeName = TeamAutocompleteProvider.GetTeamNameById(match.HomeTeamId);
+                            string awayName = TeamAutocompleteProvider.GetTeamNameById(match.AwayTeamId);
 
-                        string announcementText = $"🚨 **NEW MATCH OPEN FOR PREDICTIONS!** 🚨\n\n" +
-                                                  $"⚽ **{homeName} vs {awayName}**\n" +
-                                                  $"📅 {match.MatchDate:dddd, MMMM dd} at {match.MatchDate:HH:mm} UTC\n\n" +
-                                                  $"Type `/predict` to submit your slip before kickoff!";
+                            bool isTracked = serverData.FavoriteTeams.Contains(match.HomeTeamId) ||
+                                             serverData.FavoriteTeams.Contains(match.AwayTeamId);
 
-                        await targetChannel.SendMessageAsync(announcementText);
+                            bool isMatchFinished = match.Status == MatchStatus.FullTime ||
+                                                   match.Status == MatchStatus.AfterExtraTime ||
+                                                   match.Status == MatchStatus.AfterPenalties;
 
-                        // Record that we announced it so we don't spam it again
-                        serverData.AnnouncedMatches.Add(match.Id);
-                        Program.SaveDatabase();
+                            if (isMatchFinished && isTracked && !serverData.AnnouncedResults.Contains(match.Id))
+                            {
+                                foreach (KeyValuePair<ulong, User> userKvp in serverData.ServerUsers)
+                                {
+                                    User user = userKvp.Value;
+
+                                    if (user.MatchPredictions.TryGetValue(match.Id, out Prediction userSlip))
+                                    {
+                                        int earnedPoints = PointsCalc.CalculatePredictionScore(userSlip, match, serverData);
+                                        user.Score += earnedPoints;
+                                    }
+                                }
+
+                                string resultText = $"🏁 **MATCH FINISHED!** 🏁\n\n" +
+                                                    $"⚽ **{homeName} {match.HomeScore} - {match.AwayScore} {awayName}**\n\n" +
+                                                    $"Points have been calculated and updated. Check the `/leaderboard` to see the new standings!";
+
+                                await targetChannel.SendMessageAsync(resultText);
+
+                                serverData.AnnouncedResults.Add(match.Id);
+                                Program.SaveDatabase();
+                            }
+
+                            // --- 2. PRE-MATCH OPEN ANNOUNCEMENT ---
+
+                            if (timeUntilMatch.TotalDays > 7 || timeUntilMatch.TotalSeconds < 0) continue;
+
+                            if (!isTracked) continue;
+
+                            if (serverData.AnnouncedMatches.Contains(match.Id)) continue;
+
+                            string announcementText = $"🚨 **NEW MATCH OPEN FOR PREDICTIONS!** 🚨\n\n" +
+                                                      $"⚽ **{homeName} vs {awayName}**\n" +
+                                                      $"📅 {match.MatchDate:dddd, MMMM dd} at {match.MatchDate:HH:mm} UTC\n\n" +
+                                                      $"Type `/predict` to submit your slip before kickoff!";
+
+                            await targetChannel.SendMessageAsync(announcementText);
+
+                            serverData.AnnouncedMatches.Add(match.Id);
+                            Program.SaveDatabase();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"⚠️ Engine failed to post to server {serverData.ServerId}: {ex.Message}");
                     }
                 }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"⚠️ Engine failed to post to server {serverData.ServerId}: {ex.Message}");
-                }
+            }
+            finally
+            {
+                s_EngineTimer.Start();
             }
         }
     }

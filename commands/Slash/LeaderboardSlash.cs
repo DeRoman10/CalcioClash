@@ -31,12 +31,27 @@ namespace CalcioClash.commands
             }
         }
 
-        [SlashCommand("leaderboard", "ADMIN ONLY: Displays the current CalcioClash prediction standings.")]
-        [SlashRequirePermissions(Permissions.Administrator)]
+        [SlashCommand("leaderboard"," Displays the current CalcioClash prediction standings.")]
         public async Task ServerLeaderboardSlash(InteractionContext i_Context)
         {
-            List<Page> generatedPages = LeaderboardLogic.GeneratePages(i_Context.Guild.Members.Values, i_Context.User);
+            ulong serverId = i_Context.Guild.Id;
 
+            if (!Program.Servers.ContainsKey(serverId))
+            {
+                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
+                    new DiscordInteractionResponseBuilder().WithContent("⚠️ No data found. Make sure the bot is set up in this server first!"));
+                return;
+            }
+
+            data.ServerData thisServerData = Program.Servers[serverId];
+
+            List<Page> generatedPages = LeaderboardLogic.GeneratePages(thisServerData, i_Context.User);
+            if (generatedPages.Count == 0)
+            {
+                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
+                    new DiscordInteractionResponseBuilder().WithContent("The leaderboard is currently empty. Start predicting to earn points!"));
+                return;
+            }
             await SendLeaderboardAsync(i_Context, generatedPages);
         }
     }

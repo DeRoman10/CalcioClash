@@ -65,7 +65,7 @@ namespace CalcioClash.logic
         {
             foreach (DiscordInteractionDataOption option in i_Context.Options)
             {
-                if (option.Name == "match_id")
+                if (option.Name == "match")
                 {
                     if (int.TryParse(option.Value?.ToString(), out int parsedId))
                     {
@@ -120,7 +120,6 @@ namespace CalcioClash.logic
             if (i_MatchId != -1 && Program.Matches.UpcomingMatches.ContainsKey(i_MatchId))
             {
                 Match currentMatch = Program.Matches.UpcomingMatches[i_MatchId];
-
                 if (Program.Squads.CachedSquads.ContainsKey(currentMatch.HomeTeamId))
                 {
                     foreach (Player player in Program.Squads.CachedSquads[currentMatch.HomeTeamId].Players)
@@ -130,14 +129,6 @@ namespace CalcioClash.logic
                 if (Program.Squads.CachedSquads.ContainsKey(currentMatch.AwayTeamId))
                 {
                     foreach (Player player in Program.Squads.CachedSquads[currentMatch.AwayTeamId].Players)
-                        roster.Add(player);
-                }
-            }
-            else
-            {
-                foreach (KeyValuePair<int, TeamSquad> kvp in Program.Squads.CachedSquads)
-                {
-                    foreach (Player player in kvp.Value.Players)
                         roster.Add(player);
                 }
             }

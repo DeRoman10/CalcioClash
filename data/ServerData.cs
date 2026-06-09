@@ -13,7 +13,8 @@ namespace CalcioClash.data
         private ulong m_BotUpdatesChannelId;
 
         private Dictionary<string, PredictionRule> m_PredictionRules = new Dictionary<string, PredictionRule>();
-        private List<int> m_AnnouncedMatches = new List<int>();
+        private HashSet<int> m_AnnouncedResults = new HashSet<int>();
+        private HashSet<int> m_AnnouncedMatches = new HashSet<int>();
 
         public ServerData()
         {
@@ -72,12 +73,24 @@ namespace CalcioClash.data
             get { return m_PredictionRules; }
             set { m_PredictionRules = value; }
         }
-        public List<int> AnnouncedMatches
+        public HashSet<int> AnnouncedResults
         {
-            get {
-                if (m_AnnouncedMatches == null) m_AnnouncedMatches = new List<int>();
-                return m_AnnouncedMatches; 
-                }
+            get
+            {
+                if (m_AnnouncedResults == null) m_AnnouncedResults = new HashSet<int>();
+                return m_AnnouncedResults;
+            }
+            set { m_AnnouncedResults = value; }
+        }
+
+
+        public HashSet<int> AnnouncedMatches
+        {
+            get
+            {
+                if (m_AnnouncedMatches == null) m_AnnouncedMatches = new HashSet<int>();
+                return m_AnnouncedMatches;
+            }
             set { m_AnnouncedMatches = value; }
         }
     }

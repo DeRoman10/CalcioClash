@@ -57,7 +57,6 @@ namespace CalcioClash.logic
             Program.Squads.CachedSquads.Add(488, lazioSquad);
             Program.Squads.CachedSquads.Add(489, milanSquad);
 
-            // --- 3. SEED FAKE MATCHES ---
             DateTime currentUtcTime = DateTime.UtcNow;
 
             Match activeDerby = new Match
@@ -65,10 +64,21 @@ namespace CalcioClash.logic
                 Id = 8883,
                 HomeTeamId = 497, // Roma
                 AwayTeamId = 488, // Lazio
-                MatchDate = currentUtcTime.AddDays(3),
-                Status = MatchStatus.NotStarted,
-                HomeScore = 0,
-                AwayScore = 0
+                MatchDate = currentUtcTime.AddMinutes(-120), // Push the date into the past
+                Status = MatchStatus.FullTime, // Change to finished so PointsCalc processes it
+                HomeScore = 3, // Give Roma some goals
+                AwayScore = 1,
+
+                // Optional: Add stats to test specific prediction rules!
+                MvpPlayerId = 10, // Dybala
+                GoalscorerIds = new List<int> { 10, 12 ,14 , 20 },
+                AssisterIds = new List<int> { 10 , 13 , 24 }, // 
+                HomeCorners = 6,
+                AwayCorners = 4,
+                HomeYellowCards = 2,
+                AwayYellowCards = 3,
+                HomeRedCards = 0,
+                AwayRedCards = 1
             };
 
             Match futureBigMatch = new Match
@@ -76,7 +86,7 @@ namespace CalcioClash.logic
                 Id = 8882,
                 HomeTeamId = 489, // Milan
                 AwayTeamId = 497, // Roma
-                MatchDate = currentUtcTime.AddDays(8),
+                MatchDate = DateTime.UtcNow.AddDays(7).AddHours(3),
                 Status = MatchStatus.NotStarted,
                 HomeScore = 0,
                 AwayScore = 0
@@ -102,7 +112,6 @@ namespace CalcioClash.logic
         }
         public static void SaveSquadsToJson(string i_FilePath = "squads_database.json")
         {
-            // If Squads hasn't been initialized yet, just stop here
             if (Program.Squads == null)
             {
                 Console.WriteLine("⚠️ Cannot save squads: SquadManager is not initialized.");

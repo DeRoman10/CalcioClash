@@ -19,17 +19,22 @@ namespace CalcioClash.logic
             Dictionary<string, PredictionRule> rules = i_ServerData.PredictionRules;
 
             // --- EXACT SCORE & RIGHT RESULT ---
-            if (rules.TryGetValue("ExactScore", out PredictionRule exactRule) && exactRule.BasePoints > 0 &&
-                rules.TryGetValue("RightResult", out PredictionRule resultRule) && resultRule.BasePoints > 0)
+            bool exactScoreGuessed = (i_Prediction.HomeScore == i_ActualMatch.HomeScore &&
+                                      i_Prediction.AwayScore == i_ActualMatch.AwayScore);
+
+            if (rules.TryGetValue("ExactScore", out PredictionRule exactRule) && exactRule.BasePoints > 0)
             {
-                if (i_Prediction.HomeScore == i_ActualMatch.HomeScore &&
-                    i_Prediction.AwayScore == i_ActualMatch.AwayScore)
+                if (exactScoreGuessed)
                 {
                     totalSlipPoints += exactRule.BasePoints;
                 }
-                else
+            }
+
+            if (rules.TryGetValue("RightResult", out PredictionRule resultRule) && resultRule.BasePoints > 0)
+            {
+                if (!exactScoreGuessed)
                 {
-                    int actualOutcome = GetMatchOutcome(i_ActualMatch.HomeScore, i_ActualMatch.AwayScore);
+                    int actualOutcome = GetMatchOutcome((int)i_ActualMatch.HomeScore, (int)i_ActualMatch.AwayScore);
                     int predictedOutcome = GetMatchOutcome(i_Prediction.HomeScore, i_Prediction.AwayScore);
 
                     if (actualOutcome == predictedOutcome)
