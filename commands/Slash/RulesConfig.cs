@@ -28,6 +28,13 @@ namespace CalcioClash.commands
 
             [Option("penalty_points", "Points lost for an incorrect pick (only for arrays)")] long? i_PenaltyPoints = null)
         {
+            if (i_Points < 0 || (i_PenaltyPoints.HasValue && i_PenaltyPoints.Value < 0))
+            {
+                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
+                    new DiscordInteractionResponseBuilder().WithContent("❌ Invalid Input: Points and penalties cannot be negative!").AsEphemeral(true));
+                return;
+            }
+
             ulong serverId = i_Context.Guild.Id;
 
             if (!Program.Servers.ContainsKey(serverId))
@@ -43,12 +50,10 @@ namespace CalcioClash.commands
             {
                 PredictionRule activeRule = serverData.PredictionRules[i_RuleKey];
 
-                // 1. Always update the base points
                 activeRule.BasePoints = (int)i_Points;
 
                 string response = $"✅ **Rule Updated!** `{i_RuleKey}` now awards `{i_Points}` points for a hit.";
 
-                // 2. Safely apply array-only settings (Limits & Penalties)
                 if (activeRule.IsArrayInput)
                 {
                     if (i_MaxSelections != null)
@@ -63,7 +68,6 @@ namespace CalcioClash.commands
                         response += $"\n⚠️ **Penalty per Miss:** `-{i_PenaltyPoints}` points";
                     }
                 }
-                // Warn the admin if they tried to add limits/penalties to a static rule like "Exact Score"
                 else if (i_MaxSelections != null || i_PenaltyPoints != null)
                 {
                     response += "\n*(Note: Limits and Penalties were ignored because this rule only allows a single exact answer).*";

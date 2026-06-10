@@ -15,13 +15,10 @@ namespace CalcioClash.logic
         public static void StartEngine()
         {
             s_EngineTimer = new Timer(300000);
-
             s_EngineTimer.AutoReset = false;
-
             s_EngineTimer.Elapsed += EngineTimer_Elapsed;
-
             s_EngineTimer.Start();
-            _= RunCycleAsync();
+            _ = RunCycleAsync();
 
             Console.WriteLine("⚙️ Automated Engine started! Scanning in background...");
         }
@@ -51,7 +48,6 @@ namespace CalcioClash.logic
                         foreach (KeyValuePair<int, Match> matchKvp in Program.Matches.UpcomingMatches)
                         {
                             Match match = matchKvp.Value;
-
                             TimeSpan timeUntilMatch = match.MatchDate - DateTime.UtcNow;
 
                             string homeName = TeamAutocompleteProvider.GetTeamNameById(match.HomeTeamId);
@@ -69,7 +65,6 @@ namespace CalcioClash.logic
                                 foreach (KeyValuePair<ulong, User> userKvp in serverData.ServerUsers)
                                 {
                                     User user = userKvp.Value;
-
                                     if (user.MatchPredictions.TryGetValue(match.Id, out Prediction userSlip))
                                     {
                                         int earnedPoints = PointsCalc.CalculatePredictionScore(userSlip, match, serverData);
@@ -77,29 +72,51 @@ namespace CalcioClash.logic
                                     }
                                 }
 
+                                string mvpName = match.MvpPlayerId.HasValue ? PlayerAutocompleteProvider.GetPlayerNameById(match.MvpPlayerId.Value) : "None";
+
+                                List<string> scorerNames = new List<string>();
+                                foreach (int id in match.GoalscorerIds)
+                                {
+                                    scorerNames.Add(PlayerAutocompleteProvider.GetPlayerNameById(id));
+                                }
+                                string scorersStr = scorerNames.Count > 0 ? string.Join(", ", scorerNames) : "None";
+
                                 string resultText = $"🏁 **MATCH FINISHED!** 🏁\n\n" +
                                                     $"⚽ **{homeName} {match.HomeScore} - {match.AwayScore} {awayName}**\n\n" +
-                                                    $"Points have been calculated and updated. Check the `/leaderboard` to see the new standings!";
+                                                    $"🌟 **MVP:** {mvpName}\n" +
+                                                    $"🎯 **Goalscorers:** {scorersStr}\n\n" +
+                                                    $"Points have been calculated and updated!";
 
                                 await targetChannel.SendMessageAsync(resultText);
+
+                                if (serverData.LeaderboardChannelId != 0)
+                                {
+                                    try
+                                    {
+                                        DiscordChannel lbChannel = await Program.Client.GetChannelAsync(serverData.LeaderboardChannelId);
+
+                                        string lbText = LeaderboardLogic.GenerateFullStandingsString(serverData);
+
+                                        await lbChannel.SendMessageAsync(lbText);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Console.WriteLine($"Failed to send leaderboard update: {ex.Message}");
+                                    }
+                                }
 
                                 serverData.AnnouncedResults.Add(match.Id);
                                 Program.SaveDatabase();
                             }
 
-                            // --- 2. PRE-MATCH OPEN ANNOUNCEMENT ---
-
                             if (timeUntilMatch.TotalDays > 7 || timeUntilMatch.TotalSeconds < 0) continue;
-
                             if (!isTracked) continue;
-
                             if (serverData.AnnouncedMatches.Contains(match.Id)) continue;
 
                             string announcementText = $"🚨 **NEW MATCH OPEN FOR PREDICTIONS!** 🚨\n\n" +
                                                       $"⚽ **{homeName} vs {awayName}**\n" +
                                                       $"📅 {match.MatchDate:dddd, MMMM dd} at {match.MatchDate:HH:mm} UTC\n\n" +
                                                       $"Type `/predict` to submit your slip before kickoff!";
-
                             await targetChannel.SendMessageAsync(announcementText);
 
                             serverData.AnnouncedMatches.Add(match.Id);

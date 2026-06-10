@@ -63,6 +63,13 @@ namespace CalcioClash.commands
                 return;
             }
 
+            if (i_HomeScore < 0 || i_AwayScore < 0)
+            {
+                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
+                    new DiscordInteractionResponseBuilder().WithContent("❌ Invalid Input: Scores cannot be negative!").AsEphemeral(true));
+                return;
+            }
+
             ServerData serverData = Program.Servers[serverId];
             Match currentMatch = Program.Matches.UpcomingMatches[matchId];
 
@@ -72,9 +79,18 @@ namespace CalcioClash.commands
             }
             User activeUser = serverData.ServerUsers[userId];
 
-            // 1. Parse the comma-separated IDs (Fixes the empty JSON array issue)
             List<int> goalscorerIds = PlayerAutocompleteProvider.ParseCommaSeparatedIds(i_Goalscorers);
             List<int> assisterIds = PlayerAutocompleteProvider.ParseCommaSeparatedIds(i_Assisters);
+
+            int maxScorers = serverData.PredictionRules.ContainsKey("Goalscorer") ? serverData.PredictionRules["Goalscorer"].MaxSelections : 99;
+            int maxAssists = serverData.PredictionRules.ContainsKey("Assister") ? serverData.PredictionRules["Assister"].MaxSelections : 99;
+
+            if (goalscorerIds.Count > maxScorers || assisterIds.Count > maxAssists)
+            {
+                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
+                    new DiscordInteractionResponseBuilder().WithContent($"❌ Invalid Input: Too many players selected! Max goalscorers: {maxScorers}, Max assisters: {maxAssists}.").AsEphemeral(true));
+                return;
+            }
 
             int? mvpId = null;
             List<int> mvpList = PlayerAutocompleteProvider.ParseCommaSeparatedIds(i_Mvp);
@@ -101,19 +117,23 @@ namespace CalcioClash.commands
                 AwayTotalShots = (int?)i_AwayShots
             };
 
-            // 2. Fix the Total Predictions counter
-            if (!activeUser.MatchPredictions.ContainsKey(matchId))
+            bool isEdit = activeUser.MatchPredictions.ContainsKey(matchId);
+
+            if (!isEdit)
             {
                 activeUser.TotalPredictions += 1;
             }
+
             activeUser.MatchPredictions[matchId] = newPrediction;
             Program.SaveDatabase();
 
-            // 3. Build the Display Strings (Converting IDs back to Names for the UI)
             string homeTeamName = TeamAutocompleteProvider.GetTeamNameById(currentMatch.HomeTeamId);
             string awayTeamName = TeamAutocompleteProvider.GetTeamNameById(currentMatch.AwayTeamId);
 
-            string confirmationText = $"✅ **Bet successfully registered for {homeTeamName} vs {awayTeamName}!**\n";
+
+            string confirmationText = isEdit ? $"📝 **Prediction edited for {homeTeamName} vs {awayTeamName}!**\n"
+            : $"✅ **Prediction created for {homeTeamName} vs {awayTeamName}!**\n";
+
             confirmationText += $"🎯 **Predicted Score:** {i_HomeScore} - {i_AwayScore}\n";
 
             if (goalscorerIds.Count > 0)
@@ -139,10 +159,8 @@ namespace CalcioClash.commands
             if (i_HomeYellows != null || i_AwayYellows != null) confirmationText += $"🟨 **Yellows:** {i_HomeYellows ?? 0} - {i_AwayYellows ?? 0}\n";
             if (i_HomeReds != null || i_AwayReds != null) confirmationText += $"🟥 **Reds:** {i_HomeReds ?? 0} - {i_AwayReds ?? 0}\n";
 
-            // 4. AsEphemeral(false) ensures everyone in the channel sees the slip
             await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
                 new DiscordInteractionResponseBuilder().WithContent(confirmationText).AsEphemeral(false));
         }
-
     }
 }

@@ -128,7 +128,6 @@ namespace CalcioClash.logic
             List<User> leaderboardData = new List<User>();
             foreach (KeyValuePair<ulong, User> userKvp in i_ServerData.ServerUsers)
             {
-                // Only add players who actually have more than 0 points
                 if (userKvp.Value.Score > 0)
                 {
                     leaderboardData.Add(userKvp.Value);
@@ -143,6 +142,13 @@ namespace CalcioClash.logic
 
             var leaderboardPages = new List<Page>();
 
+            if (leaderboardData.Count == 0)
+            {
+                Page emptyPage = CreateLeaderboardPage(userRankString, "No players have scored points yet!", 0, 1, i_RequestingUser);
+                leaderboardPages.Add(emptyPage);
+                return leaderboardPages;
+            }
+
             for (int pageIndex = 0; pageIndex < totalPages; pageIndex++)
             {
                 List<User> playersChunk = ExtractPlayersForPage(leaderboardData, pageIndex, k_PlayersPerPage);
@@ -154,6 +160,76 @@ namespace CalcioClash.logic
             }
 
             return leaderboardPages;
+        }
+        public static List<Page> GenerateBroadcastPages(ServerData i_ServerData)
+        {
+            List<User> leaderboardData = new List<User>();
+            foreach (KeyValuePair<ulong, User> userKvp in i_ServerData.ServerUsers)
+            {
+                if (userKvp.Value.Score > 0)
+                {
+                    leaderboardData.Add(userKvp.Value);
+                }
+            }
+            leaderboardData.Sort(ComparePlayerPointsDescending);
+
+            const int k_PlayersPerPage = 20;
+            int totalPages = CalculateTotalPages(leaderboardData.Count, k_PlayersPerPage);
+
+            var leaderboardPages = new List<Page>();
+            string headerText = "🏆 **MATCH FINISHED - UPDATED STANDINGS** 🏆";
+
+            if (leaderboardData.Count == 0)
+            {
+                var emptyEmbed = new DiscordEmbedBuilder()
+                    .WithTitle("LEADERBOARD")
+                    .WithDescription($"{headerText}\n\nNo players have scored points yet!")
+                    .WithColor(DiscordColor.Gold)
+                    .WithTimestamp(DateTime.UtcNow);
+                leaderboardPages.Add(new Page(null, emptyEmbed));
+                return leaderboardPages;
+            }
+
+            for (int pageIndex = 0; pageIndex < totalPages; pageIndex++)
+            {
+                List<User> playersChunk = ExtractPlayersForPage(leaderboardData, pageIndex, k_PlayersPerPage);
+                int startingPosition = (pageIndex * k_PlayersPerPage) + 1;
+                string scoreboardTable = BuildScoreboardTable(playersChunk, startingPosition);
+
+                var embedMessage = new DiscordEmbedBuilder()
+                    .WithTitle("LEADERBOARD")
+                    .WithDescription($"{headerText}\n\n{scoreboardTable}")
+                    .WithColor(DiscordColor.Gold)
+                    .WithFooter($"Page {pageIndex + 1}/{totalPages} • Automated Broadcast")
+                    .WithTimestamp(DateTime.UtcNow);
+
+                leaderboardPages.Add(new Page(null, embedMessage));
+            }
+
+            return leaderboardPages;
+        }
+
+        public static string GenerateFullStandingsString(ServerData i_ServerData)
+        {
+            List<User> leaderboardData = new List<User>();
+            foreach (KeyValuePair<ulong, User> userKvp in i_ServerData.ServerUsers)
+            {
+                if (userKvp.Value.Score > 0)
+                {
+                    leaderboardData.Add(userKvp.Value);
+                }
+            }
+
+            leaderboardData.Sort(ComparePlayerPointsDescending);
+
+            if (leaderboardData.Count == 0)
+            {
+                return "🏆 **FINAL STANDINGS** 🏆\nNo players scored any points!";
+            }
+
+            string scoreboardTable = BuildScoreboardTable(leaderboardData, 1);
+
+            return $"🏆 **FINAL STANDINGS** 🏆\n{scoreboardTable}";
         }
     }
 }

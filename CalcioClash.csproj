@@ -147,12 +147,17 @@
   <ItemGroup>
     <Compile Include="commands\Prefix\channelSetterPrefix.cs" />
     <Compile Include="commands\Prefix\leaderboard.cs" />
+    <Compile Include="commands\Prefix\resetLeaderboardPrefix.cs" />
+    <Compile Include="commands\Prefix\serverRulesPrefix.cs" />
+    <Compile Include="commands\Slash\ArchiveAndResetSlash.cs" />
     <Compile Include="commands\Slash\ChannelSetter.cs" />
     <Compile Include="commands\Slash\FavoriteTeamSlash.cs" />
     <Compile Include="commands\Slash\LeaderboardSlash.cs" />
     <Compile Include="commands\Slash\Predict.cs" />
     <Compile Include="commands\Slash\PredictionChannelLoc.cs" />
+    <Compile Include="commands\Slash\ResetLeaderboardSlash.cs" />
     <Compile Include="commands\Slash\RulesConfig.cs" />
+    <Compile Include="commands\Slash\ServerRulesSlash.cs" />
     <Compile Include="config\JsonReader.cs" />
     <Compile Include="data\eMatchStatus.cs" />
     <Compile Include="data\FootballPlayer.cs" />
