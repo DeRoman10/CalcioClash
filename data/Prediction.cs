@@ -21,6 +21,8 @@ namespace CalcioClash.data
         private int? m_AwayRedCards;
         private int? m_HomeTotalShots;
         private int? m_AwayTotalShots;
+        private int? m_HomeFouls;
+        private int? m_AwayFouls;
 
         public int MatchId
         {
@@ -104,6 +106,18 @@ namespace CalcioClash.data
         {
             get { return m_AwayTotalShots; }
             set { m_AwayTotalShots = value; }
+        }
+
+        public int? HomeFouls
+        {
+            get { return m_HomeFouls; }
+            set { m_HomeFouls = value; }
+        }
+
+        public int? AwayFouls
+        {
+            get { return m_AwayFouls; }
+            set { m_AwayFouls = value; }
         }
     }
 }

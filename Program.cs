@@ -2,8 +2,8 @@
 using System.Collections.Generic;
 using System.IO; // Required for reading/writing the DB file
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
-using Newtonsoft.Json; // Required for serializing your DB to JSON
 using CalcioClash.commands;
 using CalcioClash.config;
 using CalcioClash.data;
@@ -14,6 +14,7 @@ using DSharpPlus.EventArgs;
 using DSharpPlus.Interactivity;
 using DSharpPlus.Interactivity.Extensions;
 using DSharpPlus.SlashCommands;
+using Newtonsoft.Json; // Required for serializing your DB to JSON
 
 namespace CalcioClash
 {
@@ -24,6 +25,10 @@ namespace CalcioClash
         private static FootballApiClient m_ApiClient;
         private static SquadManager m_Squads;
         private static MatchManager m_Matches;
+
+        // it is a queue. Only 1 thread is allowed in at a time.
+        // it will get removed when i move from JSON to Clouding which manage it for me  
+        private static readonly SemaphoreSlim s_DatabaseLock = new SemaphoreSlim(1, 1);
 
         public static Dictionary<ulong, ServerData> m_Servers = new Dictionary<ulong, ServerData>();
 
@@ -46,8 +51,6 @@ namespace CalcioClash
             var teamManager = new GetTeams();
             await teamManager.InitializeTeamsAsync(Matches);
 
-            TestingUtility.SaveSquadsToJson();
-            TestingUtility.PopulateFakeGames();
             var discordConfig = new DiscordConfiguration
             {
                 Intents = DiscordIntents.All,
@@ -103,10 +106,24 @@ namespace CalcioClash
             }
         }
 
-        public static void SaveDatabase()
+        public static async Task SaveDatabase()
         {
-            string json = JsonConvert.SerializeObject(m_Servers, Formatting.Indented);
-            File.WriteAllText(r_DatabaseFilePath, json);
+            //  wait in the queue until the file is free
+            await s_DatabaseLock.WaitAsync();
+            try
+            {
+                string json = JsonConvert.SerializeObject(m_Servers, Formatting.Indented);
+                File.WriteAllText(r_DatabaseFilePath, json);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"❌ CRITICAL DATABASE SAVE ERROR: {ex.Message}");
+            }
+            finally
+            {
+                // release the lock so the next save in the queue can go
+                s_DatabaseLock.Release();
+            }
         }
 
         private static Task Client_Ready(DiscordClient sender, ReadyEventArgs args)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using CalcioClash.data;
 using CalcioClash.commands;
+using CalcioClash.config;
 using DSharpPlus.Entities;
 using DSharpPlus.SlashCommands;
 
@@ -10,8 +11,7 @@ namespace CalcioClash.logic
 {
     public class MatchAutocompleteProvider : IAutocompleteProvider
     {
-        private const int k_OptionsForMatches = 25;
-        private const int k_MaxDaysInAdvance = 7;
+
 
         public Task<IEnumerable<DiscordAutoCompleteChoice>> Provider(AutocompleteContext i_Context)
         {
@@ -28,7 +28,7 @@ namespace CalcioClash.logic
 
                 TimeSpan timeUntilMatch = match.MatchDate - currentTime;
 
-                if (timeUntilMatch.TotalDays > k_MaxDaysInAdvance || timeUntilMatch.TotalSeconds < 0)
+                if (timeUntilMatch.TotalDays > DiscordBotSettings.k_MaxDaysInAdvanceToPredict || timeUntilMatch.TotalSeconds < 0)
                 {
                     continue;
                 }
@@ -69,7 +69,7 @@ namespace CalcioClash.logic
                     options.Add(new DiscordAutoCompleteChoice(matchTitle, match.Id.ToString()));
                 }
 
-                if (options.Count >= k_OptionsForMatches) break;
+                if (options.Count >= DiscordBotSettings.k_MaxAutocompleteResults) break;
             }
 
             return Task.FromResult<IEnumerable<DiscordAutoCompleteChoice>>(options);

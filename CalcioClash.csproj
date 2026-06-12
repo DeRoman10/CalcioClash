@@ -158,6 +158,7 @@
     <Compile Include="commands\Slash\ResetLeaderboardSlash.cs" />
     <Compile Include="commands\Slash\RulesConfig.cs" />
     <Compile Include="commands\Slash\ServerRulesSlash.cs" />
+    <Compile Include="config\DiscordBotSettings.cs" />
     <Compile Include="config\JsonReader.cs" />
     <Compile Include="data\eMatchStatus.cs" />
     <Compile Include="data\FootballPlayer.cs" />
@@ -178,7 +179,6 @@
     <Compile Include="logic\PointsCalc.cs" />
     <Compile Include="logic\SquadManager.cs" />
     <Compile Include="logic\TeamAutocompleteProvider.cs" />
-    <Compile Include="logic\Testing.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

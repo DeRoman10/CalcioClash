@@ -29,7 +29,7 @@ namespace CalcioClash.commands
             await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent($"✅ Prediction channel successfully set to {i_Context.Channel.Mention}!"));
         }
 
-        [SlashCommand("set_leaderboard_channel_here", "ADMIN ONLY: Sets the CURRENT channel for Top 10 rankings.")]
+        [SlashCommand("set_leaderboard_channel_here", "ADMIN ONLY: Sets the CURRENT channel for updated leaderboard rankings.")]
         [SlashRequirePermissions(Permissions.Administrator)]
         public async Task SetLeaderboardChannelHereAsync(InteractionContext i_Context)
         {

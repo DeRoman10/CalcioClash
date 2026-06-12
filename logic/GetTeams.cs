@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json;
-
+using CalcioClash.config;
 using CalcioClash.data;
 
 namespace CalcioClash.logic
@@ -105,7 +105,7 @@ namespace CalcioClash.logic
                 }
 
                 Console.WriteLine($" Waiting 6.5s to respect rate limits...");
-                await Task.Delay(6500);
+                await Task.Delay(DiscordBotSettings.k_HeavyApiRateLimitDelayMs);
             }
 
             List<Team> manualTeamsToAdd = new List<Team>

@@ -35,7 +35,10 @@ namespace CalcioClash.commands
             [Option("home_reds", "Home team red cards")] long? i_HomeReds = null,
             [Option("away_reds", "Away team red cards")] long? i_AwayReds = null,
             [Option("home_shots", "Home team total shots")] long? i_HomeShots = null,
-            [Option("away_shots", "Away team total shots")] long? i_AwayShots = null)
+            [Option("away_shots", "Away team total shots")] long? i_AwayShots = null,
+            [Option("home_fouls", "Home team total fouls")] long? i_HomeFouls = null,
+            [Option("away_fouls", "Away team total fouls")] long? i_AwayFouls = null)
+
         {
             ulong serverId = i_Context.Guild.Id;
             ulong userId = i_Context.User.Id;
@@ -114,7 +117,9 @@ namespace CalcioClash.commands
                 HomeRedCards = (int?)i_HomeReds,
                 AwayRedCards = (int?)i_AwayReds,
                 HomeTotalShots = (int?)i_HomeShots,
-                AwayTotalShots = (int?)i_AwayShots
+                AwayTotalShots = (int?)i_AwayShots,
+                HomeFouls = (int?)i_HomeFouls,
+                AwayFouls = (int?)i_AwayFouls
             };
 
             bool isEdit = activeUser.MatchPredictions.ContainsKey(matchId);
@@ -158,6 +163,7 @@ namespace CalcioClash.commands
             if (i_HomeCorners != null || i_AwayCorners != null) confirmationText += $"⛳ **Corners:** {i_HomeCorners ?? 0} - {i_AwayCorners ?? 0}\n";
             if (i_HomeYellows != null || i_AwayYellows != null) confirmationText += $"🟨 **Yellows:** {i_HomeYellows ?? 0} - {i_AwayYellows ?? 0}\n";
             if (i_HomeReds != null || i_AwayReds != null) confirmationText += $"🟥 **Reds:** {i_HomeReds ?? 0} - {i_AwayReds ?? 0}\n";
+            if(i_HomeFouls != null || i_AwayFouls != null) confirmationText += $"🛑 **Fouls:** {i_HomeFouls ?? 0} - {i_AwayFouls ?? 0}\n";
 
             await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
                 new DiscordInteractionResponseBuilder().WithContent(confirmationText).AsEphemeral(false));

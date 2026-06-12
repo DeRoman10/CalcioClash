@@ -5,23 +5,23 @@ namespace CalcioClash.data
 {
     public class Match
     {
-        // --- Core Match Info ---
+        //  Core Match Info 
         private int m_Id;
         private int m_HomeTeamId;
         private int m_AwayTeamId;
         private DateTime m_MatchDate;
         private MatchStatus m_Status; 
 
-        // --- Core Scores ---
+        //  Core Scores 
         private int? m_HomeScore;
         private int? m_AwayScore;
 
-        // --- Player Events ---
+        //  player Events 
         private List<int> m_GoalscorerIds = new List<int>();
         private List<int> m_AssisterIds = new List<int>();
         private int? m_MvpPlayerId;
 
-        // --- Deep Statistics (Team Level) ---
+        // Deep Statistics (Team Level)
         private int? m_HomeCorners;
         private int? m_AwayCorners;
         private int? m_HomeYellowCards;
@@ -30,8 +30,13 @@ namespace CalcioClash.data
         private int? m_AwayRedCards;
         private int? m_HomeTotalShots;
         private int? m_AwayTotalShots;
+        private int? m_HomeFouls;
+        private int? m_AwayFouls;
 
-        // --- Core Properties ---
+        // extra datamembers
+        private DateTime? m_FinalWhistleDetectedAt = null;
+
+        //  Core Properties 
         public int Id
         {
             get { return m_Id; }
@@ -94,7 +99,7 @@ namespace CalcioClash.data
             }
         }
 
-        // --- Player Event Properties ---
+        //  Player Event Properties 
         public List<int> GoalscorerIds
         {
             get { return m_GoalscorerIds; }
@@ -113,7 +118,7 @@ namespace CalcioClash.data
             set { m_MvpPlayerId = value; }
         }
 
-        // --- Statistics Properties ---
+        //  Statistics Properties 
         public int? HomeCorners
         {
             get { return m_HomeCorners; }
@@ -161,5 +166,24 @@ namespace CalcioClash.data
             get { return m_AwayTotalShots; }
             set { m_AwayTotalShots = value; }
         }
+
+        public int? HomeFouls
+        {
+            get { return m_HomeFouls; }
+            set { m_HomeFouls = value; }
+        }
+
+        public int? AwayFouls
+        {
+            get { return m_AwayFouls; }
+            set { m_AwayFouls = value; }
+        }
+
+        public DateTime? FinalWhistleDetectedAt
+        {
+            get { return m_FinalWhistleDetectedAt; }
+            set { m_FinalWhistleDetectedAt = value; }
+        }
+
     }
 }
