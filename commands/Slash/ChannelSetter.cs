@@ -18,9 +18,12 @@ namespace CalcioClash.commands
             ulong serverId = i_Context.Guild.Id;
             ulong currentChannelId = i_Context.Channel.Id;
 
-            if (!Program.Servers.ContainsKey(serverId))
+            lock (Program.Servers)
             {
-                Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
+                if (!Program.Servers.ContainsKey(serverId))
+                {
+                    Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
+                }
             }
 
             Program.Servers[serverId].PredictionChannelId = currentChannelId;
@@ -38,9 +41,12 @@ namespace CalcioClash.commands
             ulong serverId = i_Context.Guild.Id;
             ulong currentChannelId = i_Context.Channel.Id;
 
-            if (!Program.Servers.ContainsKey(serverId))
+            lock (Program.Servers)
             {
-                Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
+                if (!Program.Servers.ContainsKey(serverId))
+                {
+                    Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
+                }
             }
 
             Program.Servers[serverId].LeaderboardChannelId = currentChannelId;
@@ -58,9 +64,12 @@ namespace CalcioClash.commands
             ulong serverId = i_Context.Guild.Id;
             ulong currentChannelId = i_Context.Channel.Id;
 
-            if (!Program.Servers.ContainsKey(serverId))
+            lock (Program.Servers)
             {
-                Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
+                if (!Program.Servers.ContainsKey(serverId))
+                {
+                    Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
+                }
             }
 
             Program.Servers[serverId].BotUpdatesChannelId = currentChannelId;

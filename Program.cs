@@ -26,8 +26,7 @@ namespace CalcioClash
         private static SquadManager m_Squads;
         private static MatchManager m_Matches;
 
-        // it is a queue. Only 1 thread is allowed in at a time.
-        // it will get removed when i move from JSON to Clouding which manage it for me  
+
         private static readonly SemaphoreSlim s_DatabaseLock = new SemaphoreSlim(1, 1);
 
         public static Dictionary<ulong, ServerData> m_Servers = new Dictionary<ulong, ServerData>();
@@ -39,9 +38,9 @@ namespace CalcioClash
             var jsonReader = new config.JsonReader();
             await jsonReader.ReadJSON();
 
+            var tokenLimiter = new TokenRateLimiter(jsonReader.tokensPerDay);
 
-
-            ApiClient = new FootballApiClient(jsonReader.apiKey);
+            ApiClient = new FootballApiClient(jsonReader.apiKey , tokenLimiter);
             Squads = new SquadManager(ApiClient);
             Matches = new MatchManager(ApiClient, Squads);
 
@@ -86,6 +85,7 @@ namespace CalcioClash
 
             await Client.ConnectAsync();
             AutomatedEngine.StartEngine();
+            TimekeeperEngine.StartEngine();
             await Task.Delay(-1);
         }
 
@@ -113,7 +113,9 @@ namespace CalcioClash
             try
             {
                 string json = JsonConvert.SerializeObject(m_Servers, Formatting.Indented);
-                File.WriteAllText(r_DatabaseFilePath, json);
+                string tempFilePath = r_DatabaseFilePath + ".tmp";
+                File.WriteAllText(tempFilePath, json);
+                File.Move(tempFilePath, r_DatabaseFilePath);
             }
             catch (Exception ex)
             {

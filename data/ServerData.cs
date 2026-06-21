@@ -15,6 +15,7 @@ namespace CalcioClash.data
         private Dictionary<string, PredictionRule> m_PredictionRules = new Dictionary<string, PredictionRule>();
         private HashSet<int> m_AnnouncedResults = new HashSet<int>();
         private HashSet<int> m_AnnouncedMatches = new HashSet<int>();
+        private HashSet<int> m_ClosedMatches = new HashSet<int>();
 
         public ServerData()
         {
@@ -92,6 +93,16 @@ namespace CalcioClash.data
                 return m_AnnouncedMatches;
             }
             set { m_AnnouncedMatches = value; }
+        }
+
+        public HashSet<int> ClosedMatches
+        {
+            get
+            {
+                if (m_ClosedMatches == null) m_ClosedMatches = new HashSet<int>();
+                return m_ClosedMatches;
+            }
+            set { m_ClosedMatches = value; }
         }
     }
 }

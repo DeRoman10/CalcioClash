@@ -5,16 +5,17 @@ using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using CalcioClash.data;
+using CalcioClash.config;
 
 namespace CalcioClash.logic
 {
     public class SquadManager
     {
         private FootballApiClient m_ApiClient;
-        private const int k_timeBetweenUpdateSquads = 14;
         private readonly string r_SquadsFilePath = "squads_database.json";
 
         private Dictionary<int, TeamSquad> m_CachedSquads = new Dictionary<int, TeamSquad>();
+        private int m_FetchesThisSweep = 0;
 
         public Dictionary<int, TeamSquad> CachedSquads
         {
@@ -28,19 +29,56 @@ namespace CalcioClash.logic
             LoadSquadsFromDisk();
         }
 
+        public void ResetSweepCounter()
+        {
+            m_FetchesThisSweep = 0;
+        }
+
         public async Task FetchAndCacheSquadAsync(int i_TeamId)
         {
-            if (m_CachedSquads.ContainsKey(i_TeamId))
-            {
-                double daysOld = (DateTime.UtcNow - m_CachedSquads[i_TeamId].LastUpdated).TotalDays;
+            bool hasMatchImminently = false;
+            DateTime rightNow = DateTime.UtcNow;
 
-                if (daysOld < k_timeBetweenUpdateSquads)
+            foreach (Match match in Program.Matches.UpcomingMatches.Values)
+            {
+                if ((match.HomeTeamId == i_TeamId || match.AwayTeamId == i_TeamId) &&
+                    (match.MatchDate - rightNow).TotalHours <= DiscordBotSettings.k_UrgentMatchThresholdHours)
+                {
+                    hasMatchImminently = true;
+                    break;
+                }
+            }
+
+            if (m_CachedSquads.TryGetValue(i_TeamId, out TeamSquad cachedSquad))
+            {
+                double daysOld = (rightNow - cachedSquad.LastUpdated).TotalDays;
+                int currentMonth = rightNow.Month;
+                bool isTransferWindowActive = currentMonth == (int)Month.January || (currentMonth >= (int)Month.June && currentMonth <= (int)Month.September);
+
+                int requiredFreshness = (isTransferWindowActive && hasMatchImminently) ?
+                    DiscordBotSettings.k_FastSquadRefreshDays : DiscordBotSettings.k_SlowSquadRefreshDays;
+
+                if (daysOld < requiredFreshness)
                 {
                     return;
                 }
             }
 
-            string rawJson = await m_ApiClient.GetRawJsonAsync($"players/squads?team={i_TeamId}");
+            if (!hasMatchImminently)
+            {
+                if (m_FetchesThisSweep >= DiscordBotSettings.k_MaxSquadFetchesPerSweep)
+                {
+                    Console.WriteLine($"⏳ Throttle reached. Delaying Squad {i_TeamId} (No immediate matches).");
+                    return;
+                }
+                m_FetchesThisSweep++;
+            }
+            else
+            {
+                Console.WriteLine($"🚨 PRIORITY UPDATE: Fetching Squad {i_TeamId} because they play within {DiscordBotSettings.k_UrgentMatchThresholdHours} hours!");
+            }
+
+            string rawJson = await m_ApiClient.GetRawJsonAsync($"players/squads?team={i_TeamId}", true);
 
             if (rawJson != null)
             {
@@ -71,13 +109,12 @@ namespace CalcioClash.logic
 
                         teamSquad.Sort((a, b) => a.Name.CompareTo(b.Name));
 
-                        TeamSquad newSquad = new TeamSquad
+                        m_CachedSquads[i_TeamId] = new TeamSquad
                         {
                             Players = teamSquad,
                             LastUpdated = DateTime.UtcNow
                         };
 
-                        m_CachedSquads[i_TeamId] = newSquad;
                         SaveSquadsToDisk();
                     }
                 }
@@ -90,11 +127,7 @@ namespace CalcioClash.logic
 
         private void SaveSquadsToDisk()
         {
-            try
-            {
-                string json = JsonConvert.SerializeObject(m_CachedSquads, Formatting.Indented);
-                File.WriteAllText(r_SquadsFilePath, json);
-            }
+            try { File.WriteAllText(r_SquadsFilePath, JsonConvert.SerializeObject(m_CachedSquads, Formatting.Indented)); }
             catch (Exception ex) { Console.WriteLine($"WARNING: Save failed: {ex.Message}"); }
         }
 

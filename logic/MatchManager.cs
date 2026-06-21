@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using CalcioClash.data;
+using CalcioClash.config;
 
 namespace CalcioClash.logic
 {
@@ -15,9 +16,9 @@ namespace CalcioClash.logic
 
         private Dictionary<int, Match> m_UpcomingMatches = new Dictionary<int, Match>();
         private readonly string r_UpcomingMatchesFilePath = "upcoming_matches_cache.json";
+        private readonly string r_TeamsDatabasePath = "teams_database.json";
 
-        private const int k_timeBetweenUpdateMatch = 2;
-        private readonly TimeSpan r_CacheDuration = TimeSpan.FromHours(k_timeBetweenUpdateMatch);
+        private readonly TimeSpan r_CacheDuration = TimeSpan.FromHours(DiscordBotSettings.k_LiveMatchCacheDurationHours);
         private readonly string r_CacheFilePath = "live_matches_cache.json";
         private string m_CachedLiveMatches = null;
         private DateTime m_LastFetchTime = DateTime.MinValue;
@@ -35,47 +36,146 @@ namespace CalcioClash.logic
             LoadUpcomingMatchesFromDisk();
         }
 
+        public async Task DiscoverAndFetchActiveFixturesAsync()
+        {
+            m_SquadManager.ResetSweepCounter();
+
+            HashSet<int> activeTeamIds = new HashSet<int>();
+            foreach (var server in Program.Servers.Values)
+            {
+                if (server.FavoriteTeams != null)
+                {
+                    foreach (int teamId in server.FavoriteTeams) activeTeamIds.Add(teamId);
+                }
+            }
+
+            if (activeTeamIds.Count == 0) return;
+
+            Console.WriteLine($"📡 Discovering leagues for {activeTeamIds.Count} unique active teams...");
+            HashSet<int> leaguesToFetch = new HashSet<int>();
+
+            int currentYear = GetCurrentSeasonYear();
+            foreach (int teamId in activeTeamIds)
+            {
+                string rawJson = await m_ApiClient.GetRawJsonAsync($"leagues?team={teamId}&current=true", true);
+                if (string.IsNullOrEmpty(rawJson)) continue;
+
+                try
+                {
+                    JObject parsedJson = JObject.Parse(rawJson);
+                    JToken responseArray = parsedJson["response"];
+
+                    if (responseArray != null && responseArray.HasValues)
+                    {
+                        foreach (JToken item in responseArray)
+                        {
+                            leaguesToFetch.Add((int)item["league"]["id"]);
+                        }
+                    }
+                }
+                catch (Exception ex) { Console.WriteLine($"❌ Error parsing leagues for team {teamId}: {ex.Message}"); }
+
+                await Task.Delay(DiscordBotSettings.k_ApiCushionDelayMs);
+            }
+
+            // Always fetch the big international tournaments (World Cup, Euros, Copa America)
+            leaguesToFetch.Add(1);
+            leaguesToFetch.Add(4);
+            leaguesToFetch.Add(9);
+
+            Console.WriteLine($"🏁 Discovered {leaguesToFetch.Count} active leagues. Fetching upcoming matches...");
+            foreach (int leagueId in leaguesToFetch)
+            {
+                try
+                {
+                    int correctSeason = GetCorrectSeasonForLeague(leagueId);
+
+                    Console.WriteLine($"⏳ Fetching League ID: {leagueId} (Season {correctSeason})...");
+                    await FetchUpcomingMatchesByLeagueAsync(leagueId, correctSeason);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"⚠️ Skipping problematic League {leagueId}: {ex.Message}");
+                }
+
+                await Task.Delay(DiscordBotSettings.k_StandardApiDelayMs);
+            }
+
+            Console.WriteLine("✅ Finished fetching all available leagues.");
+        }
+
         public async Task FetchUpcomingMatchesByLeagueAsync(int i_LeagueId, int i_Season)
         {
-            string rawJson = await m_ApiClient.GetRawJsonAsync($"fixtures?league={i_LeagueId}&season={i_Season}");
+            string rawJson = await m_ApiClient.GetRawJsonAsync($"fixtures?league={i_LeagueId}&season={i_Season}", true);
 
             if (rawJson != null)
             {
                 JObject parsedJson = JObject.Parse(rawJson);
+
+                // Diagnostic log so you can see if a specific league is blocked by the free tier
+                if (parsedJson["errors"] != null && parsedJson["errors"].HasValues)
+                {
+                    Console.WriteLine($"   --> ❌ API ERROR on League {i_LeagueId}: {parsedJson["errors"].ToString(Formatting.None)}");
+                }
+
                 JToken responseArray = parsedJson["response"];
 
                 if (responseArray != null && responseArray.HasValues)
                 {
+                    // 🔥 RESTORED ANTI-CHEAT FILTERS
                     DateTime rightNow = DateTime.UtcNow;
-                    DateTime lookAheadWindow = rightNow.AddDays(4);
+                    DateTime lookAheadWindow = rightNow.AddDays(DiscordBotSettings.k_MaxDaysLookAheadMatches);
+                    int addedCount = 0;
 
                     foreach (JToken item in responseArray)
                     {
-                        DateTime matchDate = DateTime.Parse(item["fixture"]["date"].ToString(), null, System.Globalization.DateTimeStyles.RoundtripKind);
-
+                        DateTime matchDate = DateTime.Parse(item["fixture"]["date"].ToString(), null, System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime();
+                        // ONLY save future games happening within your Discord window!
                         if (matchDate > rightNow && matchDate <= lookAheadWindow)
                         {
                             int matchId = (int)item["fixture"]["id"];
+                            int homeId = (int)item["teams"]["home"]["id"];
+                            int awayId = (int)item["teams"]["away"]["id"];
+
+                            if (!m_CachedTeams.ContainsKey(homeId)) CacheNewTeam(homeId, item["teams"]["home"]);
+                            if (!m_CachedTeams.ContainsKey(awayId)) CacheNewTeam(awayId, item["teams"]["away"]);
+
                             Match upcomingMatch = new Match
                             {
                                 Id = matchId,
-                                HomeTeamId = (int)item["teams"]["home"]["id"],
-                                AwayTeamId = (int)item["teams"]["away"]["id"],
+                                HomeTeamId = homeId,
+                                AwayTeamId = awayId,
                                 MatchDate = matchDate,
                                 Status = ParseMatchStatus(item["fixture"]["status"]["short"].ToString()),
                                 HomeScore = item["goals"]["home"].Type != JTokenType.Null ? (int?)item["goals"]["home"] : null,
                                 AwayScore = item["goals"]["away"].Type != JTokenType.Null ? (int?)item["goals"]["away"] : null
                             };
 
-                            // Dictionary ensures NO DUPLICATE match IDs
                             m_UpcomingMatches[matchId] = upcomingMatch;
+                            addedCount++;
+
+                            // Fetch player lists for these specific live games!
                             await m_SquadManager.FetchAndCacheSquadAsync(upcomingMatch.HomeTeamId);
                             await m_SquadManager.FetchAndCacheSquadAsync(upcomingMatch.AwayTeamId);
                         }
                     }
+
+                    Console.WriteLine($"   ✅ Saved {addedCount} LIVE matches for League {i_LeagueId}.");
                     SaveUpcomingMatchesToDisk();
                 }
             }
+        }
+
+        private void CacheNewTeam(int teamId, JToken teamData)
+        {
+            m_CachedTeams[teamId] = new Team
+            {
+                Id = teamId,
+                Name = teamData["name"].ToString(),
+                LogoUrl = teamData["logo"].ToString()
+            };
+            Console.WriteLine($"🆕 Promoted/New Team Cached: {m_CachedTeams[teamId].Name}");
+            File.WriteAllText(r_TeamsDatabasePath, JsonConvert.SerializeObject(m_CachedTeams, Formatting.Indented));
         }
 
         public MatchStatus ParseMatchStatus(string i_ApiStatus)
@@ -120,16 +220,69 @@ namespace CalcioClash.logic
                     {
                         m_CachedLiveMatches = File.ReadAllText(r_CacheFilePath);
                         m_LastFetchTime = fileAge;
-                        Console.WriteLine("Loaded live matches from hard drive cache.");
                     }
                 }
             }
-            catch (Exception ex) { Console.WriteLine($"WARNING: Failed to read live match cache file: {ex.Message}"); }
+            catch (Exception ex) { }
+        }
+
+        public void PurgeOldMatches()
+        {
+            DateTime rightNow = DateTime.UtcNow;
+            List<int> matchesToRemove = new List<int>();
+
+            foreach (KeyValuePair<int, Match> kvp in m_UpcomingMatches)
+            {
+                Match match = kvp.Value;
+                if (match.MatchDate < rightNow.AddDays(-3))
+                {
+                    matchesToRemove.Add(match.Id);
+                }
+            }
+
+            if (matchesToRemove.Count == 0) return;
+
+            foreach (int oldMatchId in matchesToRemove)
+            {
+                m_UpcomingMatches.Remove(oldMatchId);
+            }
+
+            foreach (ServerData server in Program.Servers.Values)
+            {
+                server.AnnouncedMatches.RemoveWhere(id => matchesToRemove.Contains(id));
+                server.ClosedMatches.RemoveWhere(id => matchesToRemove.Contains(id));
+                server.AnnouncedResults.RemoveWhere(id => matchesToRemove.Contains(id));
+            }
+            SaveUpcomingMatchesToDisk();
         }
 
         public async Task<string> GetRawTeamsFromLeagueAsync(int i_LeagueId, int i_Season)
         {
-            return await m_ApiClient.GetRawJsonAsync($"teams?league={i_LeagueId}&season={i_Season}");
+            return await m_ApiClient.GetRawJsonAsync($"teams?league={i_LeagueId}&season={i_Season}", true);
+        }
+
+        public static int GetCurrentSeasonYear()
+        {
+            DateTime now = DateTime.UtcNow;
+            int currentMonth = now.Month;
+            if (currentMonth >= (int)Month.January && currentMonth <= (int)Month.July)
+            {
+                return (now.Year - 1);
+            }
+            return now.Year;
+        }
+
+        public static int GetCorrectSeasonForLeague(int i_LeagueId)
+        {
+            switch (i_LeagueId)
+            {
+                case 1: return 2026; // World Cup
+                case 4: return 2024; // Euros
+                case 9: return 2024; // Copa America
+                case 5: return 2026; // UEFA Nations League 
+            }
+
+            return GetCurrentSeasonYear();
         }
     }
 }

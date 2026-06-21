@@ -9,37 +9,52 @@ using DSharpPlus.Entities;
 
 namespace CalcioClash.logic
 {
-
     public static class AutomatedEngine
     {
-        private static Timer s_EngineTimer;
-        private const int k_EngineTimerMs = 300000;
-        private const int k_ApiBatchLimit = 20;
-        private const int k_RateLimitDelayMs = 2000;
+        private static Timer s_LiveSweepTimer;
+        private static Timer s_DiscoveryTimer;
+        private const int k_LiveSweepMs = 300000;  // 5 minutes
+        private const int k_DiscoveryMs = 7200000; // 2 hours
+        private const int k_ApiBatchLimit = 40;
+        private const int k_RateLimitDelayMs = 250; 
         private const int k_GracePeriodMins = 10;
-        private const int k_BufferMins = 100;
-
-
 
         public static void StartEngine()
         {
-            s_EngineTimer = new Timer(k_EngineTimerMs);
-            s_EngineTimer.AutoReset = false;
-            s_EngineTimer.Elapsed += EngineTimer_Elapsed;
-            s_EngineTimer.Start();
+            s_LiveSweepTimer = new Timer(k_LiveSweepMs);
+            s_LiveSweepTimer.AutoReset = false;
+            s_LiveSweepTimer.Elapsed += async (sender, e) => { await RunLiveCycleAsync(); };
+            s_LiveSweepTimer.Start();
+
+            s_DiscoveryTimer = new Timer(k_DiscoveryMs);
+            s_DiscoveryTimer.AutoReset = false;
+            s_DiscoveryTimer.Elapsed += async (sender, e) => { await RunDiscoveryCycleAsync(); };
+            s_DiscoveryTimer.Start();
+
             Task.Run(async () =>
             {
-                await RunCatchUpSweepAsync();
-                await RunCycleAsync();
-                s_EngineTimer.Start();
+                await Program.Matches.DiscoverAndFetchActiveFixturesAsync();
+                await RunLiveCycleAsync();
             });
 
-            Console.WriteLine("⚙️ Automated Engine started! Scanning in background...");
+            Console.WriteLine("⚙️ Dual Automated Engine started! Live tracking and discovery running in background...");
         }
 
-        private static async void EngineTimer_Elapsed(object sender, ElapsedEventArgs e)
+        private static async Task RunDiscoveryCycleAsync()
         {
-            await RunCycleAsync();
+            try
+            {
+                Program.Matches.PurgeOldMatches();
+                await Program.Matches.DiscoverAndFetchActiveFixturesAsync();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"⚠️ Discovery Sweep Failed: {ex.Message}");
+            }
+            finally
+            {
+                s_DiscoveryTimer.Start();
+            }
         }
 
         private static async Task RunCatchUpSweepAsync()
@@ -51,13 +66,14 @@ namespace CalcioClash.logic
             {
                 Match match = kvp.Value;
 
-
-
-                // If the match time is in the past, and we haven't marked it as completely finished and we checks only when game most likely finished
-                if (rightNow >= match.MatchDate.AddMinutes(k_BufferMins) &&
+                // Check if the match has started, and hasn't finished or been voided
+                if (rightNow >= match.MatchDate && 
                     match.Status != MatchStatus.FullTime &&
                     match.Status != MatchStatus.AfterExtraTime &&
-                    match.Status != MatchStatus.AfterPenalties)
+                    match.Status != MatchStatus.AfterPenalties &&
+                    match.Status != MatchStatus.Postponed &&
+                    match.Status != MatchStatus.Cancelled &&
+                    match.Status != MatchStatus.Abandoned)
                 {
                     missingMatchIds.Add(match.Id);
                 }
@@ -65,7 +81,7 @@ namespace CalcioClash.logic
 
             if (missingMatchIds.Count == 0) return;
 
-            Console.WriteLine($"🔍 [Catch-Up] Found {missingMatchIds.Count} past matches. Fetching batched updates...");
+            Console.WriteLine($"🔍 [Live Tracking] Found {missingMatchIds.Count} active/missing matches. Fetching batched updates...");
 
             // Batch into groups of k_ApiBatchLimit (API-Sports limit for the ids endpoint)
             for (int i = 0; i < missingMatchIds.Count; i += k_ApiBatchLimit)
@@ -74,8 +90,7 @@ namespace CalcioClash.logic
                 string idString = string.Join("-", batch);
 
                 // Make the API Call
-                string rawJson = await Program.ApiClient.GetRawJsonAsync($"fixtures?ids={idString}");
-
+                string rawJson = await Program.ApiClient.GetRawJsonAsync($"fixtures?ids={idString}", true);
                 if (!string.IsNullOrEmpty(rawJson))
                 {
                     ParseBatchedMatchData(rawJson);
@@ -102,27 +117,23 @@ namespace CalcioClash.logic
 
                     Match currentMatch = Program.Matches.UpcomingMatches[matchId];
 
-                    // Update Live Scores
                     currentMatch.HomeScore = matchData["goals"]["home"].Type != Newtonsoft.Json.Linq.JTokenType.Null ? (int?)matchData["goals"]["home"] : null;
                     currentMatch.AwayScore = matchData["goals"]["away"].Type != Newtonsoft.Json.Linq.JTokenType.Null ? (int?)matchData["goals"]["away"] : null;
 
                     string apiStatus = matchData["fixture"]["status"]["short"].ToString();
                     bool isApiFinished = apiStatus == "FT" || apiStatus == "AET" || apiStatus == "PEN";
 
-                    // If it's still live, just update the status and move on
                     if (!isApiFinished)
                     {
                         currentMatch.Status = Program.Matches.ParseMatchStatus(apiStatus);
                         continue;
                     }
 
-                    // THE GRACE PERIOD LOGIC (Match has ended on the pitch)
                     if (currentMatch.FinalWhistleDetectedAt == null)
                     {
                         currentMatch.FinalWhistleDetectedAt = DateTime.UtcNow;
                     }
 
-                    // Attempt to extract MVP
                     decimal highestRating = 0;
                     int? detectedMvpId = null;
 
@@ -146,7 +157,7 @@ namespace CalcioClash.logic
                     }
 
                     TimeSpan timeSinceWhistle = DateTime.UtcNow - currentMatch.FinalWhistleDetectedAt.Value;
-                    int gracePeriodMinutes = k_GracePeriodMins; // The timeout buffer
+                    int gracePeriodMinutes = k_GracePeriodMins;
 
                     if (detectedMvpId != null || timeSinceWhistle.TotalMinutes >= gracePeriodMinutes)
                     {
@@ -159,11 +170,12 @@ namespace CalcioClash.logic
                             currentMatch.AssisterIds.Clear();
                             foreach (var matchEvent in matchData["events"])
                             {
-                                if (matchEvent["type"].ToString() == "Goal" && matchEvent["detail"].ToString() == "Normal Goal")
+                                string goalType = matchEvent["detail"].ToString();
+                                if (matchEvent["type"].ToString() == "Goal" && (goalType == "Normal Goal" || goalType == "Penalty"))
                                 {
                                     if (matchEvent["player"]["id"].Type != Newtonsoft.Json.Linq.JTokenType.Null)
                                         currentMatch.GoalscorerIds.Add((int)matchEvent["player"]["id"]);
-
+                                    
                                     if (matchEvent["assist"]["id"].Type != Newtonsoft.Json.Linq.JTokenType.Null)
                                         currentMatch.AssisterIds.Add((int)matchEvent["assist"]["id"]);
                                 }
@@ -177,13 +189,10 @@ namespace CalcioClash.logic
 
                             currentMatch.HomeCorners = GetStatValue(homeStats, "Corner Kicks");
                             currentMatch.AwayCorners = GetStatValue(awayStats, "Corner Kicks");
-
                             currentMatch.HomeYellowCards = GetStatValue(homeStats, "Yellow Cards");
                             currentMatch.AwayYellowCards = GetStatValue(awayStats, "Yellow Cards");
-
                             currentMatch.HomeRedCards = GetStatValue(homeStats, "Red Cards");
                             currentMatch.AwayRedCards = GetStatValue(awayStats, "Red Cards");
-
                             currentMatch.HomeTotalShots = GetStatValue(homeStats, "Total Shots");
                             currentMatch.AwayTotalShots = GetStatValue(awayStats, "Total Shots");
                         }
@@ -201,6 +210,7 @@ namespace CalcioClash.logic
                 Console.WriteLine($"❌ [Catch-Up] JSON Parsing Error: {ex.Message}");
             }
         }
+
         private static int? GetStatValue(Newtonsoft.Json.Linq.JToken statsArray, string statName)
         {
             foreach (var stat in statsArray)
@@ -213,12 +223,9 @@ namespace CalcioClash.logic
             return null;
         }
 
-
-
-        private static async Task RunCycleAsync()
+        private static async Task RunLiveCycleAsync()
         {
             bool databaseNeedsSaving = false;
-
             try
             {
                 await RunCatchUpSweepAsync();
@@ -226,21 +233,16 @@ namespace CalcioClash.logic
                 foreach (KeyValuePair<ulong, ServerData> serverKvp in Program.Servers)
                 {
                     ServerData serverData = serverKvp.Value;
-
-                    if (serverData.PredictionChannelId == 0 || serverData.FavoriteTeams.Count == 0)
-                    {
-                        continue;
-                    }
+                    if (serverData.PredictionChannelId == 0 || serverData.FavoriteTeams.Count == 0) continue;
 
                     try
                     {
                         DiscordChannel targetChannel = await Program.Client.GetChannelAsync(serverData.PredictionChannelId);
+                        bool serverLeaderboardNeedsUpdate = false;
 
                         foreach (KeyValuePair<int, Match> matchKvp in Program.Matches.UpcomingMatches)
                         {
                             Match match = matchKvp.Value;
-                            TimeSpan timeUntilMatch = match.MatchDate - DateTime.UtcNow;
-
                             string homeName = TeamAutocompleteProvider.GetTeamNameById(match.HomeTeamId);
                             string awayName = TeamAutocompleteProvider.GetTeamNameById(match.AwayTeamId);
 
@@ -251,8 +253,44 @@ namespace CalcioClash.logic
                                                    match.Status == MatchStatus.AfterExtraTime ||
                                                    match.Status == MatchStatus.AfterPenalties;
 
+                            bool isMatchVoided = match.Status == MatchStatus.Postponed ||
+                                                 match.Status == MatchStatus.Cancelled ||
+                                                 match.Status == MatchStatus.Abandoned;
+
+                            // 1. VOIDED MATCH LOGIC
+                            if (isMatchVoided && isTracked && !serverData.AnnouncedResults.Contains(match.Id))
+                            {
+                                // If it's a historical match we didn't track live, skip the spam
+                                if (match.FinalWhistleDetectedAt == null)
+                                {
+                                    serverData.AnnouncedResults.Add(match.Id);
+                                    databaseNeedsSaving = true;
+                                    continue;
+                                }
+
+                                string voidText =
+                                    $"🚨 **MATCH VOIDED!** 🚨\n\n" +
+                                    $"⚽ **{homeName} vs {awayName}** has been {match.Status}.\n" +
+                                    $"All predictions for this match have been cancelled and no points will be awarded.";
+
+                                await targetChannel.SendMessageAsync(voidText);
+                                serverData.AnnouncedResults.Add(match.Id);
+                                databaseNeedsSaving = true;
+                                continue;
+                            }
+
+                            // 2. GRADING FINISHED MATCH LOGIC
                             if (isMatchFinished && isTracked && !serverData.AnnouncedResults.Contains(match.Id))
                             {
+                                // HISTORICAL SAFEGUARD: Silently archive old games when adding new teams or rebooting
+                                if (match.FinalWhistleDetectedAt == null)
+                                {
+                                    serverData.AnnouncedResults.Add(match.Id);
+                                    databaseNeedsSaving = true;
+                                    continue;
+                                }
+
+                                // Process points for active predictions
                                 foreach (KeyValuePair<ulong, User> userKvp in serverData.ServerUsers)
                                 {
                                     User user = userKvp.Value;
@@ -263,7 +301,8 @@ namespace CalcioClash.logic
                                     }
                                 }
 
-                                string mvpName = match.MvpPlayerId.HasValue ? PlayerAutocompleteProvider.GetPlayerNameById(match.MvpPlayerId.Value) : "None";
+                                string mvpName = match.MvpPlayerId.HasValue ?
+                                    PlayerAutocompleteProvider.GetPlayerNameById(match.MvpPlayerId.Value) : "None";
 
                                 List<string> scorerNames = new List<string>();
                                 foreach (int id in match.GoalscorerIds)
@@ -280,36 +319,23 @@ namespace CalcioClash.logic
 
                                 await targetChannel.SendMessageAsync(resultText);
 
-                                if (serverData.LeaderboardChannelId != 0)
-                                {
-                                    try
-                                    {
-                                        DiscordChannel lbChannel = await Program.Client.GetChannelAsync(serverData.LeaderboardChannelId);
-                                        string lbText = LeaderboardLogic.GenerateFullStandingsString(serverData);
-                                        await lbChannel.SendMessageAsync(lbText);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Console.WriteLine($"Failed to send leaderboard update: {ex.Message}");
-                                    }
-                                }
-
                                 serverData.AnnouncedResults.Add(match.Id);
                                 databaseNeedsSaving = true;
+                                serverLeaderboardNeedsUpdate = true; 
                             }
-
-                            if (timeUntilMatch.TotalDays > 7 || timeUntilMatch.TotalSeconds < 0) continue;
-                            if (!isTracked) continue;
-                            if (serverData.AnnouncedMatches.Contains(match.Id)) continue;
-
-                            string announcementText = $"🚨 **NEW MATCH OPEN FOR PREDICTIONS!** 🚨\n\n" +
-                                                      $"⚽ **{homeName} vs {awayName}**\n" +
-                                                      $"📅 {match.MatchDate:dddd, MMMM dd} at {match.MatchDate:HH:mm} UTC\n\n" +
-                                                      $"Type `/predict` to submit your slip before kickoff!";
-                            await targetChannel.SendMessageAsync(announcementText);
-
-                            serverData.AnnouncedMatches.Add(match.Id);
-                            databaseNeedsSaving = true;
+                        }
+                        if (serverLeaderboardNeedsUpdate && serverData.LeaderboardChannelId != 0)
+                        {
+                            try
+                            {
+                                DiscordChannel lbChannel = await Program.Client.GetChannelAsync(serverData.LeaderboardChannelId);
+                                string lbText = LeaderboardLogic.GenerateFullStandingsString(serverData);
+                                await lbChannel.SendMessageAsync(lbText);
+                            }
+                            catch (Exception ex)
+                            {
+                                Console.WriteLine($"Failed to send leaderboard update: {ex.Message}");
+                            }
                         }
                     }
                     catch (Exception ex)
@@ -325,7 +351,7 @@ namespace CalcioClash.logic
             }
             finally
             {
-                s_EngineTimer.Start();
+                s_LiveSweepTimer.Start();
             }
         }
     }

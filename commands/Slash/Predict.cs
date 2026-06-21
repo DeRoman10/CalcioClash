@@ -42,6 +42,9 @@ namespace CalcioClash.commands
         {
             ulong serverId = i_Context.Guild.Id;
             ulong userId = i_Context.User.Id;
+            
+
+
 
             int matchId = -1;
             if (!int.TryParse(i_MatchSelection, out int parsedId))
@@ -75,6 +78,14 @@ namespace CalcioClash.commands
 
             ServerData serverData = Program.Servers[serverId];
             Match currentMatch = Program.Matches.UpcomingMatches[matchId];
+
+            TimeSpan timeUntilMatch = currentMatch.MatchDate - DateTime.UtcNow;
+            if (timeUntilMatch.TotalHours <= config.DiscordBotSettings.k_PredictionLockoutHours)
+            {
+                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
+                    new DiscordInteractionResponseBuilder().WithContent("❌ **Too Late!** Predictions for this match locked 2 hours before kickoff.").AsEphemeral(true));
+                return;
+            }
 
             if (!serverData.ServerUsers.ContainsKey(userId))
             {

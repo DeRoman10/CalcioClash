@@ -161,6 +161,7 @@
     <Compile Include="config\DiscordBotSettings.cs" />
     <Compile Include="config\JsonReader.cs" />
     <Compile Include="data\eMatchStatus.cs" />
+    <Compile Include="data\eMonth.cs" />
     <Compile Include="data\FootballPlayer.cs" />
     <Compile Include="data\Match.cs" />
     <Compile Include="data\Prediction.cs" />
@@ -179,6 +180,8 @@
     <Compile Include="logic\PointsCalc.cs" />
     <Compile Include="logic\SquadManager.cs" />
     <Compile Include="logic\TeamAutocompleteProvider.cs" />
+    <Compile Include="logic\TimeEngine.cs" />
+    <Compile Include="logic\TokenRateLimiter.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

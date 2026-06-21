@@ -58,7 +58,7 @@ namespace CalcioClash.logic
 
             foreach (int leagueId in leaguesToFetch)
             {
-                int targetSeason = GetCorrectSeasonForLeague(leagueId);
+                int targetSeason = MatchManager.GetCorrectSeasonForLeague(leagueId);
 
                 // Ask the MatchManager for the raw data
                 string rawJson = await i_MatchManager.GetRawTeamsFromLeagueAsync(leagueId, targetSeason);
@@ -135,16 +135,5 @@ namespace CalcioClash.logic
             }
         }
 
-        private int GetCorrectSeasonForLeague(int i_LeagueId)
-        {
-            switch (i_LeagueId)
-            {
-                case 1: return 2022; // World Cup
-                case 4: return 2024; // Euros
-                case 9: return 2024; // Copa America
-                case 5: return 2024; // UEFA Nations League
-            }
-            return 2024;
-        }
     }
 }

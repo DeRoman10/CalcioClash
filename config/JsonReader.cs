@@ -9,6 +9,7 @@ namespace CalcioClash.config
         private string m_token;
         private string m_prefix;
         private string m_apiKey;
+        private int m_tokensPerDay;
         public string token
         { 
             get 
@@ -30,6 +31,13 @@ namespace CalcioClash.config
                 return m_apiKey;
             }
         }
+        public int tokensPerDay
+        {
+            get
+            {
+                return m_tokensPerDay;
+            }
+        }
 
         public async Task ReadJSON()
         {
@@ -39,7 +47,8 @@ namespace CalcioClash.config
                 JSONStracture data = JsonConvert.DeserializeObject<JSONStracture>(json);
                 m_token = data.token;
                 m_prefix = data.prefix;
-                m_apiKey = data.apiKey;
+                m_apiKey = data.ApiSettings.ApiKey;
+                m_tokensPerDay = data.ApiSettings.TokensPerDay;
             }
         }
 
@@ -49,6 +58,12 @@ namespace CalcioClash.config
     internal sealed class JSONStracture {
         public string token { get; set; }
         public string prefix { get; set; }
-        public string apiKey { get; set; }
+        public ApiSettingsStructure ApiSettings { get; set; }
+
+        internal sealed class ApiSettingsStructure
+        {
+            public string ApiKey { get; set; }
+            public int TokensPerDay { get; set; }
+        }
     }
 }
