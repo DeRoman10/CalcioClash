@@ -48,15 +48,7 @@ namespace CalcioClash.logic
 
             Console.WriteLine(" No local teams database found. Downloading top leagues from API...");
 
-            int[] leaguesToFetch = new int[]
-            {
-                135,                      // PRIORITY: Italy (Serie A)
-                39, 140, 78, 61,               // Elite Europe (Premier League, La Liga, Bundesliga, Ligue 1)
-                1, 2, 3, 4, 5, 6, 9, 11, 13, 17, 22, // World Cup, UCL, UEL, Euros, Nations League, Copa America, Sudamericana, Libertadores, rest of nations continents cups
-                71, 88, 94, 106, 128, 144, 179, 197, 203, 207, 218, 253, 262, 292, 307, 351, 848 // Global Competitions
-            };
-
-            foreach (int leagueId in leaguesToFetch)
+            foreach (int leagueId in data.SupportedLeagues.Dictionary.Keys)
             {
                 int targetSeason = MatchManager.GetCorrectSeasonForLeague(leagueId);
 

@@ -66,7 +66,7 @@ namespace CalcioClash.logic
                                 string announcementText = $"🚨 **NEW MATCH OPEN FOR PREDICTIONS!** 🚨\n\n" +
                                                           $"⚽ **{homeName} vs {awayName}**\n" +
                                                           $"📅 {match.MatchDate:dddd, MMMM dd} at {match.MatchDate:HH:mm} UTC\n\n" +
-                                                          $"Type `/predict` to submit your slip! Predictions lock exactly 2 hours before kickoff.";
+                                                          $"Type `/predict` to submit your bet! Predictions lock exactly 2 hours before kickoff.";
                                 await targetChannel.SendMessageAsync(announcementText);
 
                                 serverData.AnnouncedMatches.Add(match.Id);

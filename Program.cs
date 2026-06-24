@@ -25,6 +25,7 @@ namespace CalcioClash
         private static FootballApiClient m_ApiClient;
         private static SquadManager m_Squads;
         private static MatchManager m_Matches;
+        private static bool s_EnginesStarted = false;
 
 
         private static readonly SemaphoreSlim s_DatabaseLock = new SemaphoreSlim(1, 1);
@@ -52,7 +53,7 @@ namespace CalcioClash
 
             var discordConfig = new DiscordConfiguration
             {
-                Intents = DiscordIntents.All,
+                Intents = DiscordIntents.AllUnprivileged | DiscordIntents.MessageContents,
                 Token = jsonReader.token,
                 TokenType = TokenType.Bot,
                 AutoReconnect = true,
@@ -81,11 +82,9 @@ namespace CalcioClash
 
 
             Commands.RegisterCommands(Assembly.GetExecutingAssembly());
-            slashCommandsConf.RegisterCommands(Assembly.GetExecutingAssembly(), 1508954350947405987);
+            slashCommandsConf.RegisterCommands(Assembly.GetExecutingAssembly());
 
             await Client.ConnectAsync();
-            AutomatedEngine.StartEngine();
-            TimekeeperEngine.StartEngine();
             await Task.Delay(-1);
         }
 
@@ -114,7 +113,12 @@ namespace CalcioClash
             {
                 string json = JsonConvert.SerializeObject(m_Servers, Formatting.Indented);
                 string tempFilePath = r_DatabaseFilePath + ".tmp";
+
                 File.WriteAllText(tempFilePath, json);
+                if (File.Exists(r_DatabaseFilePath))
+                {
+                    File.Delete(r_DatabaseFilePath);
+                }
                 File.Move(tempFilePath, r_DatabaseFilePath);
             }
             catch (Exception ex)
@@ -130,7 +134,15 @@ namespace CalcioClash
 
         private static Task Client_Ready(DiscordClient sender, ReadyEventArgs args)
         {
-            Console.WriteLine("CalcioClash Bot is connected and ready!");
+            Console.WriteLine("✅ CalcioClash Bot is connected to Discord and cache is fully loaded!");
+            if (!s_EnginesStarted)
+            {
+                AutomatedEngine.StartEngine();
+                TimekeeperEngine.StartEngine();
+                s_EnginesStarted = true;
+                Console.WriteLine("⚙️ Background engines successfully initialized after Discord connection.");
+            }
+
             return Task.CompletedTask;
         }
 

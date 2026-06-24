@@ -45,24 +45,5 @@ namespace CalcioClash.commands
 
             await i_Context.RespondAsync($"🏆 Leaderboard channel successfully set to {i_Context.Channel.Mention}!");
         }
-
-        [Command("setUpdatesChannel")]
-        [Description("ADMIN ONLY: Sets the CURRENT channel for bot announcements.")]
-        [RequireUserPermissions(Permissions.Administrator)]
-        public async Task SetUpdatesChannelAsync(CommandContext i_Context)
-        {
-            ulong serverId = i_Context.Guild.Id;
-            ulong currentChannelId = i_Context.Channel.Id;
-
-            if (!Program.Servers.ContainsKey(serverId))
-            {
-                Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
-            }
-
-            Program.Servers[serverId].BotUpdatesChannelId = currentChannelId;
-            Program.SaveDatabase();
-
-            await i_Context.RespondAsync($"📢 Bot updates channel successfully set to {i_Context.Channel.Mention}!");
-        }
     }
 }

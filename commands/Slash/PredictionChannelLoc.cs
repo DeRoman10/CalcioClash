@@ -42,7 +42,7 @@ namespace CalcioClash.commands.Slash
             }
 
             // Updated to match your new ServerData property
-            Program.Servers[serverId].BotUpdatesChannelId = i_Channel.Id;
+            Program.Servers[serverId].LeaderboardChannelId = i_Channel.Id;
             Program.SaveDatabase();
 
             await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,

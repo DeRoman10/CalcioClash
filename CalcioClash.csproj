@@ -146,15 +146,21 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="commands\Prefix\channelSetterPrefix.cs" />
+    <Compile Include="commands\Prefix\HelpPrefix.cs" />
     <Compile Include="commands\Prefix\leaderboard.cs" />
+    <Compile Include="commands\Prefix\ProfilePrefix.cs" />
     <Compile Include="commands\Prefix\resetLeaderboardPrefix.cs" />
     <Compile Include="commands\Prefix\serverRulesPrefix.cs" />
     <Compile Include="commands\Slash\ArchiveAndResetSlash.cs" />
     <Compile Include="commands\Slash\ChannelSetter.cs" />
     <Compile Include="commands\Slash\FavoriteTeamSlash.cs" />
+    <Compile Include="commands\Slash\h2hSlash.cs" />
     <Compile Include="commands\Slash\LeaderboardSlash.cs" />
+    <Compile Include="commands\Slash\LeagueTeamCommand.cs" />
+    <Compile Include="commands\Slash\MatchInfoSlash.cs" />
     <Compile Include="commands\Slash\Predict.cs" />
     <Compile Include="commands\Slash\PredictionChannelLoc.cs" />
+    <Compile Include="commands\Slash\ProfileSlash.cs" />
     <Compile Include="commands\Slash\ResetLeaderboardSlash.cs" />
     <Compile Include="commands\Slash\RulesConfig.cs" />
     <Compile Include="commands\Slash\ServerRulesSlash.cs" />
@@ -166,6 +172,7 @@
     <Compile Include="data\Match.cs" />
     <Compile Include="data\Prediction.cs" />
     <Compile Include="data\PredictionRule.cs" />
+    <Compile Include="data\SupprtedLeagues.cs" />
     <Compile Include="data\Team.cs" />
     <Compile Include="data\TeamSquad.cs" />
     <Compile Include="logic\AutomatedEngine.cs" />
@@ -173,11 +180,15 @@
     <Compile Include="data\ServerData.cs" />
     <Compile Include="data\User.cs" />
     <Compile Include="logic\GetTeams.cs" />
+    <Compile Include="logic\h2hLogic.cs" />
     <Compile Include="logic\LeaderboardLogic.cs" />
+    <Compile Include="logic\LeagueAutoCompleteProvider.cs" />
     <Compile Include="logic\MatchAutocompleteProvider.cs" />
+    <Compile Include="logic\MatchInfoLogic.cs" />
     <Compile Include="logic\MatchManager.cs" />
     <Compile Include="logic\PlayerAutoCompleteProvider.cs" />
     <Compile Include="logic\PointsCalc.cs" />
+    <Compile Include="logic\Profile.cs" />
     <Compile Include="logic\SquadManager.cs" />
     <Compile Include="logic\TeamAutocompleteProvider.cs" />
     <Compile Include="logic\TimeEngine.cs" />

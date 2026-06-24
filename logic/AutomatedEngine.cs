@@ -13,6 +13,7 @@ namespace CalcioClash.logic
     {
         private static Timer s_LiveSweepTimer;
         private static Timer s_DiscoveryTimer;
+        private static bool s_IsLiveSweeping = false;
         private const int k_LiveSweepMs = 300000;  // 5 minutes
         private const int k_DiscoveryMs = 7200000; // 2 hours
         private const int k_ApiBatchLimit = 40;
@@ -225,7 +226,15 @@ namespace CalcioClash.logic
 
         private static async Task RunLiveCycleAsync()
         {
+            if (s_IsLiveSweeping)
+            {
+                Console.WriteLine("⚠️ [Engine] Live sweep is already in progress! Skipping duplicate call.");
+                return;
+            }
+
+            s_IsLiveSweeping = true;
             bool databaseNeedsSaving = false;
+
             try
             {
                 await RunCatchUpSweepAsync();
@@ -257,7 +266,6 @@ namespace CalcioClash.logic
                                                  match.Status == MatchStatus.Cancelled ||
                                                  match.Status == MatchStatus.Abandoned;
 
-                            // 1. VOIDED MATCH LOGIC
                             if (isMatchVoided && isTracked && !serverData.AnnouncedResults.Contains(match.Id))
                             {
                                 // If it's a historical match we didn't track live, skip the spam
@@ -279,10 +287,8 @@ namespace CalcioClash.logic
                                 continue;
                             }
 
-                            // 2. GRADING FINISHED MATCH LOGIC
                             if (isMatchFinished && isTracked && !serverData.AnnouncedResults.Contains(match.Id))
                             {
-                                // HISTORICAL SAFEGUARD: Silently archive old games when adding new teams or rebooting
                                 if (match.FinalWhistleDetectedAt == null)
                                 {
                                     serverData.AnnouncedResults.Add(match.Id);
@@ -304,10 +310,24 @@ namespace CalcioClash.logic
                                 string mvpName = match.MvpPlayerId.HasValue ?
                                     PlayerAutocompleteProvider.GetPlayerNameById(match.MvpPlayerId.Value) : "None";
 
-                                List<string> scorerNames = new List<string>();
+                                Dictionary<int, int> scorerCounts = new Dictionary<int, int>();
                                 foreach (int id in match.GoalscorerIds)
                                 {
-                                    scorerNames.Add(PlayerAutocompleteProvider.GetPlayerNameById(id));
+                                    if (scorerCounts.ContainsKey(id))
+                                        scorerCounts[id]++;
+                                    else
+                                        scorerCounts[id] = 1;
+                                }
+
+                                List<string> scorerNames = new List<string>();
+                                foreach (KeyValuePair<int, int> scorer in scorerCounts)
+                                {
+                                    string name = PlayerAutocompleteProvider.GetPlayerNameById(scorer.Key);
+                                    if (scorer.Value > 1)
+                                    {
+                                        name += $" ({scorer.Value}x)";
+                                    }
+                                    scorerNames.Add(name);
                                 }
                                 string scorersStr = scorerNames.Count > 0 ? string.Join(", ", scorerNames) : "None";
 
@@ -321,9 +341,10 @@ namespace CalcioClash.logic
 
                                 serverData.AnnouncedResults.Add(match.Id);
                                 databaseNeedsSaving = true;
-                                serverLeaderboardNeedsUpdate = true; 
+                                serverLeaderboardNeedsUpdate = true;
                             }
                         }
+
                         if (serverLeaderboardNeedsUpdate && serverData.LeaderboardChannelId != 0)
                         {
                             try
@@ -351,6 +372,7 @@ namespace CalcioClash.logic
             }
             finally
             {
+                s_IsLiveSweeping = false;
                 s_LiveSweepTimer.Start();
             }
         }

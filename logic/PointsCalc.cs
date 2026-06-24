@@ -54,9 +54,17 @@ namespace CalcioClash.logic
             }
 
             // --- SINGLE STATS (Cards & Corners) ---
-            totalSlipPoints += EvaluateSingleStatRule(rules, "YellowCards", i_Prediction.HomeYellowCards + i_Prediction.AwayYellowCards, i_ActualMatch.HomeYellowCards + i_ActualMatch.AwayYellowCards);
-            totalSlipPoints += EvaluateSingleStatRule(rules, "RedCards", i_Prediction.HomeRedCards + i_Prediction.AwayRedCards, i_ActualMatch.HomeRedCards + i_ActualMatch.AwayRedCards);
-            totalSlipPoints += EvaluateSingleStatRule(rules, "Corners", i_Prediction.HomeCorners + i_Prediction.AwayCorners, i_ActualMatch.HomeCorners + i_ActualMatch.AwayCorners);
+            totalSlipPoints += EvaluateSingleStatRule(rules, "YellowCards",
+                                                     (i_Prediction.HomeYellowCards ?? 0) + (i_Prediction.AwayYellowCards ?? 0),
+                                                     (i_ActualMatch.HomeYellowCards ?? 0) + (i_ActualMatch.AwayYellowCards ?? 0));
+
+            totalSlipPoints += EvaluateSingleStatRule(rules, "RedCards",
+                                                     (i_Prediction.HomeRedCards ?? 0) + (i_Prediction.AwayRedCards ?? 0),
+                                                     (i_ActualMatch.HomeRedCards ?? 0) + (i_ActualMatch.AwayRedCards ?? 0));
+
+            totalSlipPoints += EvaluateSingleStatRule(rules, "Corners",
+                                                     (i_Prediction.HomeCorners ?? 0) + (i_Prediction.AwayCorners ?? 0),
+                                                     (i_ActualMatch.HomeCorners ?? 0) + (i_ActualMatch.AwayCorners ?? 0));
 
             // --- GOALSCORERS ---
             if (rules.TryGetValue("Goalscorer", out PredictionRule goalRule) && goalRule.BasePoints > 0 && i_Prediction.GoalscorerIds.Count > 0)

@@ -10,7 +10,6 @@ namespace CalcioClash.data
 
         private ulong m_PredictionChannelId;
         private ulong m_LeaderboardChannelId;
-        private ulong m_BotUpdatesChannelId;
 
         private Dictionary<string, PredictionRule> m_PredictionRules = new Dictionary<string, PredictionRule>();
         private HashSet<int> m_AnnouncedResults = new HashSet<int>();
@@ -64,11 +63,6 @@ namespace CalcioClash.data
             set { m_LeaderboardChannelId = value; }
         }
 
-        public ulong BotUpdatesChannelId
-        {
-            get { return m_BotUpdatesChannelId; }
-            set { m_BotUpdatesChannelId = value; }
-        }
         public Dictionary<string, PredictionRule> PredictionRules
         {
             get { return m_PredictionRules; }

@@ -83,7 +83,7 @@ namespace CalcioClash.commands
             if (timeUntilMatch.TotalHours <= config.DiscordBotSettings.k_PredictionLockoutHours)
             {
                 await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
-                    new DiscordInteractionResponseBuilder().WithContent("❌ **Too Late!** Predictions for this match locked 2 hours before kickoff.").AsEphemeral(true));
+                    new DiscordInteractionResponseBuilder().WithContent("❌ **Too Late!** Predictions for this match locked 1 hour before kickoff.").AsEphemeral(true));
                 return;
             }
 
