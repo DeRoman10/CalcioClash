@@ -1,40 +1,42 @@
 ﻿using System;
-using CalcioClash.data;
+using System.Threading.Tasks;
+using CalcioClash.database;
 using DSharpPlus.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace CalcioClash.logic
 {
     public static class Profile
     {
-        public static (DiscordEmbedBuilder Embed, string ErrorMessage) GenerateProfileEmbed(ulong i_ServerId, DiscordUser i_TargetUser)
+        // Notice this is now an async Task
+        public static async Task<(DiscordEmbedBuilder Embed, string ErrorMessage)> GenerateProfileEmbedAsync(ulong i_ServerId, DiscordUser i_TargetUser)
         {
-            if (!Program.Servers.ContainsKey(i_ServerId))
+            using (var db = new CalcioDbContext())
             {
-                return (null, "⚠️ No data found for this server.");
+                var profile = await db.ServerProfiles
+                                      .FirstOrDefaultAsync(p => p.ServerId == i_ServerId && p.DiscordUserId == i_TargetUser.Id);
+
+                if (profile == null || profile.TotalPredictions == 0)
+                {
+                    return (null, $"📊 {i_TargetUser.Username} hasn't placed any predictions yet!");
+                }
+
+                double accuracy = profile.TotalPredictions > 0
+                    ? ((double)profile.ExactScoresGuessed / profile.TotalPredictions) * 100
+                    : 0;
+
+                var embed = new DiscordEmbedBuilder()
+                    .WithTitle($"👤 Profile: {profile.Username}")
+                    .WithThumbnail(i_TargetUser.AvatarUrl)
+                    .WithColor(DiscordColor.Azure)
+                    .AddField("🏆 Total Points", $"{profile.Score}", true)
+                    .AddField("📝 Predictions Made", $"{profile.TotalPredictions}", true)
+                    .AddField("🎯 Exact Scores Hit", $"{profile.ExactScoresGuessed}", true)
+                    .AddField("📈 Exact Score Accuracy", $"{accuracy:F1}%", true)
+                    .WithTimestamp(DateTime.UtcNow);
+
+                return (embed, null);
             }
-
-            ServerData serverData = Program.Servers[i_ServerId];
-
-            if (!serverData.ServerUsers.TryGetValue(i_TargetUser.Id, out User userStats) || userStats.TotalPredictions == 0)
-            {
-                return (null, "📊 You haven't placed any predictions yet!");
-            }
-
-            double accuracy = userStats.TotalPredictions > 0
-                ? ((double)userStats.ExactScoresGuessed / userStats.TotalPredictions) * 100
-                : 0;
-
-            var embed = new DiscordEmbedBuilder()
-                .WithTitle($"👤 Profile: {userStats.Username}")
-                .WithThumbnail(i_TargetUser.AvatarUrl)
-                .WithColor(DiscordColor.Azure)
-                .AddField("🏆 Total Points", $"{userStats.Score}", true)
-                .AddField("📝 Predictions Made", $"{userStats.TotalPredictions}", true)
-                .AddField("🎯 Exact Scores Hit", $"{userStats.ExactScoresGuessed}", true)
-                .AddField("📈 Exact Score Accuracy", $"{accuracy:F1}%", true)
-                .WithTimestamp(DateTime.UtcNow);
-
-            return (embed, null);
         }
     }
 }

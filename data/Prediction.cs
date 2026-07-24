@@ -1,5 +1,6 @@
-﻿using System.Collections.Generic;
-
+﻿using CalcioClash.database;
+using System.Collections.Generic;
+using System.Linq;
 namespace CalcioClash.data
 {
     public class Prediction
@@ -118,6 +119,29 @@ namespace CalcioClash.data
         {
             get { return m_AwayFouls; }
             set { m_AwayFouls = value; }
+        }
+
+        public static Prediction FromDatabaseModel(DbPrediction dbPrediction)
+        {
+            return new Prediction
+            {
+                MatchId = dbPrediction.MatchId,
+                HomeScore = dbPrediction.HomeScore,
+                AwayScore = dbPrediction.AwayScore,
+                MvpPlayerId = dbPrediction.MvpPlayerId,
+                HomeCorners = dbPrediction.HomeCorners,
+                AwayCorners = dbPrediction.AwayCorners,
+                HomeYellowCards = dbPrediction.HomeYellowCards,
+                AwayYellowCards = dbPrediction.AwayYellowCards,
+                HomeRedCards = dbPrediction.HomeRedCards,
+                AwayRedCards = dbPrediction.AwayRedCards,
+                GoalscorerIds = string.IsNullOrEmpty(dbPrediction.GoalscorerIdsCsv)
+                    ? new List<int>()
+                    : dbPrediction.GoalscorerIdsCsv.Split(',').Select(int.Parse).ToList(),
+                AssisterIds = string.IsNullOrEmpty(dbPrediction.AssisterIdsCsv)
+                    ? new List<int>()
+                    : dbPrediction.AssisterIdsCsv.Split(',').Select(int.Parse).ToList()
+            };
         }
     }
 }

@@ -12,7 +12,7 @@ namespace CalcioClash.commands
         [Description("View your personal betting profile and stats.")]
         public async Task ProfileAsync(CommandContext i_Context)
         {
-            var result = Profile.GenerateProfileEmbed(i_Context.Guild.Id, i_Context.User);
+            var result = await Profile.GenerateProfileEmbedAsync(i_Context.Guild.Id, i_Context.User);
 
             if (result.ErrorMessage != null)
             {

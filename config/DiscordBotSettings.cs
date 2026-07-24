@@ -3,9 +3,9 @@
     public static class DiscordBotSettings
     {
         // --- Token Budgets ---
-        public const int k_DefaultSystemReserveTokens = 400;
-        public const int k_TransferWindowSystemReserve = 520;
-        public const int k_RegularSeasonSystemReserve = 320;
+        public const int k_DefaultSystemReserveTokens = 4000;
+        public const int k_TransferWindowSystemReserve = 5200;
+        public const int k_RegularSeasonSystemReserve = 5000;
 
         // --- API & Rate Limits ---
         public const int k_MaxApiBatchSize = 20;

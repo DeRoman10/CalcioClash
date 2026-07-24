@@ -1,12 +1,8 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.IO; // Required for reading/writing the DB file
 using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
 using CalcioClash.commands;
 using CalcioClash.config;
-using CalcioClash.data;
 using CalcioClash.logic;
 using DSharpPlus;
 using DSharpPlus.CommandsNext;
@@ -14,12 +10,14 @@ using DSharpPlus.EventArgs;
 using DSharpPlus.Interactivity;
 using DSharpPlus.Interactivity.Extensions;
 using DSharpPlus.SlashCommands;
-using Newtonsoft.Json; // Required for serializing your DB to JSON
 
 namespace CalcioClash
 {
     internal class Program
     {
+        // This is still needed so your CalcioDbContext knows where to connect!
+        public static string DbConnectionString { get; private set; }
+
         private static DiscordClient m_Client;
         private static CommandsNextExtension m_Commands;
         private static FootballApiClient m_ApiClient;
@@ -27,34 +25,33 @@ namespace CalcioClash
         private static MatchManager m_Matches;
         private static bool s_EnginesStarted = false;
 
-
-        private static readonly SemaphoreSlim s_DatabaseLock = new SemaphoreSlim(1, 1);
-
-        public static Dictionary<ulong, ServerData> m_Servers = new Dictionary<ulong, ServerData>();
-
-        private static readonly string r_DatabaseFilePath = "calcioclash_database.json";
-
         static async Task Main(string[] args)
         {
+            Console.WriteLine($"Current Directory: {System.IO.Directory.GetCurrentDirectory()}");
             var jsonReader = new config.JsonReader();
             await jsonReader.ReadJSON();
 
-            var tokenLimiter = new TokenRateLimiter(jsonReader.tokensPerDay);
+            // Set the Postgres connection string from config
+            DbConnectionString = jsonReader.m_neonConnection;
 
-            ApiClient = new FootballApiClient(jsonReader.apiKey , tokenLimiter);
+            var tokenLimiter = new TokenRateLimiter(jsonReader.m_tokensPerDay);
+
+            ApiClient = new FootballApiClient(jsonReader.m_apiKey, tokenLimiter);
             Squads = new SquadManager(ApiClient);
             Matches = new MatchManager(ApiClient, Squads);
 
-            LoadDatabase();
-            
-
+            // Initialize in-memory cache for API-Sports teams and matches
             var teamManager = new GetTeams();
             await teamManager.InitializeTeamsAsync(Matches);
+
+            await Squads.LoadSquadsFromDatabaseAsync();
+
+            await Matches.LoadUpcomingMatchesFromDatabaseAsync();
 
             var discordConfig = new DiscordConfiguration
             {
                 Intents = DiscordIntents.AllUnprivileged | DiscordIntents.MessageContents,
-                Token = jsonReader.token,
+                Token = jsonReader.m_token,
                 TokenType = TokenType.Bot,
                 AutoReconnect = true,
                 MinimumLogLevel = Microsoft.Extensions.Logging.LogLevel.Error
@@ -71,65 +68,20 @@ namespace CalcioClash
 
             var commandConfig = new CommandsNextConfiguration()
             {
-                StringPrefixes = new string[] { jsonReader.prefix },
+                StringPrefixes = new string[] { jsonReader.m_prefix },
                 EnableMentionPrefix = true,
                 EnableDms = false,
-                EnableDefaultHelp = true
+                EnableDefaultHelp = false
             };
 
             Commands = Client.UseCommandsNext(commandConfig);
             var slashCommandsConf = Client.UseSlashCommands();
-
 
             Commands.RegisterCommands(Assembly.GetExecutingAssembly());
             slashCommandsConf.RegisterCommands(Assembly.GetExecutingAssembly());
 
             await Client.ConnectAsync();
             await Task.Delay(-1);
-        }
-
-
-        public static void LoadDatabase()
-        {
-            if (File.Exists(r_DatabaseFilePath))
-            {
-                string json = File.ReadAllText(r_DatabaseFilePath);
-                m_Servers = JsonConvert.DeserializeObject<Dictionary<ulong, ServerData>>(json)
-                            ?? new Dictionary<ulong, ServerData>();
-
-                Console.WriteLine("Database loaded from hard drive!");
-            }
-            else
-            {
-                Console.WriteLine("No existing database found. A new one will be created.");
-            }
-        }
-
-        public static async Task SaveDatabase()
-        {
-            //  wait in the queue until the file is free
-            await s_DatabaseLock.WaitAsync();
-            try
-            {
-                string json = JsonConvert.SerializeObject(m_Servers, Formatting.Indented);
-                string tempFilePath = r_DatabaseFilePath + ".tmp";
-
-                File.WriteAllText(tempFilePath, json);
-                if (File.Exists(r_DatabaseFilePath))
-                {
-                    File.Delete(r_DatabaseFilePath);
-                }
-                File.Move(tempFilePath, r_DatabaseFilePath);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"❌ CRITICAL DATABASE SAVE ERROR: {ex.Message}");
-            }
-            finally
-            {
-                // release the lock so the next save in the queue can go
-                s_DatabaseLock.Release();
-            }
         }
 
         private static Task Client_Ready(DiscordClient sender, ReadyEventArgs args)
@@ -174,12 +126,6 @@ namespace CalcioClash
         {
             get { return m_Commands; }
             set { m_Commands = value; }
-        }
-
-        public static Dictionary<ulong, ServerData> Servers
-        {
-            get { return m_Servers; }
-            private set { m_Servers = value; }
         }
     }
 }

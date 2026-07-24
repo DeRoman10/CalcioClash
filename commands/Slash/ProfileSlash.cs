@@ -9,19 +9,23 @@ namespace CalcioClash.commands
     public class ProfileSlash : ApplicationCommandModule
     {
         [SlashCommand("profile", "View your personal betting profile and stats.")]
-        public async Task ProfileAsync(InteractionContext i_Context)
+        public async Task ProfileAsync(InteractionContext i_Context,
+            [Option("user", "Optional: View another user's profile")] DiscordUser targetUser = null)
         {
-            var result = Profile.GenerateProfileEmbed(i_Context.Guild.Id, i_Context.User);
+            await i_Context.CreateResponseAsync(InteractionResponseType.DeferredChannelMessageWithSource);
+
+            DiscordUser userToFetch = targetUser ?? i_Context.User;
+
+            // Call the Logic Layer
+            var result = await Profile.GenerateProfileEmbedAsync(i_Context.Guild.Id, userToFetch);
 
             if (result.ErrorMessage != null)
             {
-                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
-                    new DiscordInteractionResponseBuilder().WithContent(result.ErrorMessage));
+                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent(result.ErrorMessage));
             }
             else
             {
-                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
-                    new DiscordInteractionResponseBuilder().AddEmbed(result.Embed));
+                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().AddEmbed(result.Embed));
             }
         }
     }

@@ -1,9 +1,11 @@
-﻿using System.Threading.Tasks;
-using CalcioClash.data;
+﻿using CalcioClash.logic;
 using DSharpPlus;
+using DSharpPlus.CommandsNext;
+using DSharpPlus.CommandsNext.Attributes;
 using DSharpPlus.Entities;
 using DSharpPlus.SlashCommands;
 using DSharpPlus.SlashCommands.Attributes;
+using System.Threading.Tasks;
 
 namespace CalcioClash.commands
 {
@@ -13,17 +15,9 @@ namespace CalcioClash.commands
         [SlashRequirePermissions(Permissions.Administrator)]
         public async Task ResetLeaderboardSlashAsync(InteractionContext ctx)
         {
-            ServerData serverData = Program.Servers[ctx.Guild.Id];
-            foreach (var user in serverData.ServerUsers.Values)
-            {
-                user.Score = 0;
-                user.ExactScoresGuessed = 0;
-                user.MatchPredictions.Clear();
-            }
-            Program.SaveDatabase();
-
-            await ctx.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
-                new DiscordInteractionResponseBuilder().WithContent("✅ Leaderboard has been reset to 0!").AsEphemeral(true));
+            await ctx.CreateResponseAsync(InteractionResponseType.DeferredChannelMessageWithSource);
+            string response = await AdminLogic.ResetLeaderboardAsync(ctx.Guild.Id);
+            await ctx.EditResponseAsync(new DiscordWebhookBuilder().WithContent(response));
         }
     }
 }

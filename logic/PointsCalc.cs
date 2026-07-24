@@ -6,7 +6,7 @@ namespace CalcioClash.logic
 {
     public static class PointsCalc
     {
-        public static int CalculatePredictionScore(Prediction i_Prediction, Match i_ActualMatch, ServerData i_ServerData)
+        public static int CalculatePredictionScore(Prediction i_Prediction, Match i_ActualMatch, Dictionary<string, PredictionRule> i_Rules)
         {
             if (i_ActualMatch.Status != MatchStatus.FullTime &&
                 i_ActualMatch.Status != MatchStatus.AfterExtraTime &&
@@ -16,13 +16,11 @@ namespace CalcioClash.logic
             }
 
             int totalSlipPoints = 0;
-            Dictionary<string, PredictionRule> rules = i_ServerData.PredictionRules;
 
-            // --- EXACT SCORE & RIGHT RESULT ---
             bool exactScoreGuessed = (i_Prediction.HomeScore == i_ActualMatch.HomeScore &&
                                       i_Prediction.AwayScore == i_ActualMatch.AwayScore);
 
-            if (rules.TryGetValue("ExactScore", out PredictionRule exactRule) && exactRule.BasePoints > 0)
+            if (i_Rules.TryGetValue("ExactScore", out PredictionRule exactRule) && exactRule.BasePoints > 0)
             {
                 if (exactScoreGuessed)
                 {
@@ -30,7 +28,7 @@ namespace CalcioClash.logic
                 }
             }
 
-            if (rules.TryGetValue("RightResult", out PredictionRule resultRule) && resultRule.BasePoints > 0)
+            if (i_Rules.TryGetValue("RightResult", out PredictionRule resultRule) && resultRule.BasePoints > 0)
             {
                 if (!exactScoreGuessed)
                 {
@@ -44,8 +42,7 @@ namespace CalcioClash.logic
                 }
             }
 
-            // --- MVP ---
-            if (rules.TryGetValue("MVP", out PredictionRule mvpRule) && mvpRule.BasePoints > 0 && i_Prediction.MvpPlayerId != null)
+            if (i_Rules.TryGetValue("MVP", out PredictionRule mvpRule) && mvpRule.BasePoints > 0 && i_Prediction.MvpPlayerId != null)
             {
                 if (i_Prediction.MvpPlayerId == i_ActualMatch.MvpPlayerId)
                 {
@@ -53,21 +50,27 @@ namespace CalcioClash.logic
                 }
             }
 
-            // --- SINGLE STATS (Cards & Corners) ---
-            totalSlipPoints += EvaluateSingleStatRule(rules, "YellowCards",
+            totalSlipPoints += EvaluateSingleStatRule(i_Rules, "YellowCards",
                                                      (i_Prediction.HomeYellowCards ?? 0) + (i_Prediction.AwayYellowCards ?? 0),
                                                      (i_ActualMatch.HomeYellowCards ?? 0) + (i_ActualMatch.AwayYellowCards ?? 0));
 
-            totalSlipPoints += EvaluateSingleStatRule(rules, "RedCards",
+            totalSlipPoints += EvaluateSingleStatRule(i_Rules, "RedCards",
                                                      (i_Prediction.HomeRedCards ?? 0) + (i_Prediction.AwayRedCards ?? 0),
                                                      (i_ActualMatch.HomeRedCards ?? 0) + (i_ActualMatch.AwayRedCards ?? 0));
 
-            totalSlipPoints += EvaluateSingleStatRule(rules, "Corners",
+            totalSlipPoints += EvaluateSingleStatRule(i_Rules, "Corners",
                                                      (i_Prediction.HomeCorners ?? 0) + (i_Prediction.AwayCorners ?? 0),
                                                      (i_ActualMatch.HomeCorners ?? 0) + (i_ActualMatch.AwayCorners ?? 0));
 
-            // --- GOALSCORERS ---
-            if (rules.TryGetValue("Goalscorer", out PredictionRule goalRule) && goalRule.BasePoints > 0 && i_Prediction.GoalscorerIds.Count > 0)
+            totalSlipPoints += EvaluateSingleStatRule(i_Rules, "TotalShots",
+                                                     (i_Prediction.HomeTotalShots ?? 0) + (i_Prediction.AwayTotalShots ?? 0),
+                                                     (i_ActualMatch.HomeTotalShots ?? 0) + (i_ActualMatch.AwayTotalShots ?? 0));
+
+            totalSlipPoints += EvaluateSingleStatRule(i_Rules, "TotalFouls",
+                                                     (i_Prediction.HomeFouls ?? 0) + (i_Prediction.AwayFouls ?? 0),
+                                                     (i_ActualMatch.HomeFouls ?? 0) + (i_ActualMatch.AwayFouls ?? 0));
+
+            if (i_Rules.TryGetValue("Goalscorer", out PredictionRule goalRule) && goalRule.BasePoints > 0 && i_Prediction.GoalscorerIds.Count > 0)
             {
                 int hits = 0;
                 int misses = 0;
@@ -90,8 +93,7 @@ namespace CalcioClash.logic
                 totalSlipPoints += Math.Max(0, goalPoints); // Cleaner way to prevent negative points
             }
 
-            // --- ASSISTERS ---
-            if (rules.TryGetValue("Assister", out PredictionRule assistRule) && assistRule.BasePoints > 0 && i_Prediction.AssisterIds.Count > 0)
+            if (i_Rules.TryGetValue("Assister", out PredictionRule assistRule) && assistRule.BasePoints > 0 && i_Prediction.AssisterIds.Count > 0)
             {
                 int hits = 0;
                 int misses = 0;
