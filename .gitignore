@@ -62,8 +62,19 @@ BenchmarkDotNet.Artifacts/
 project.lock.json
 project.fragment.lock.json
 artifacts/
+
+config.json
 Config/config.json
 Config/appsettings.json
+
+Migrations/*
+
+teams_database.json
+squads_database.json
+upcoming_matches_cache.json
+live_matches_cache.json
+
+Allcode.txt
 
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt

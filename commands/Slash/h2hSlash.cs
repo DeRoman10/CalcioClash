@@ -12,17 +12,19 @@ namespace CalcioClash.commands
         public async Task HeadToHeadAsync(InteractionContext i_Context,
             [Option("opponent", "The user to challenge")] DiscordUser i_Opponent)
         {
-            var result = HeadToHeadLogic.GenerateHeadToHeadEmbed(i_Context.Guild.Id, i_Context.User, i_Opponent);
+            // Acknowledge the command immediately while we query the DB
+            await i_Context.CreateResponseAsync(InteractionResponseType.DeferredChannelMessageWithSource);
+
+            // Call the async database logic
+            var result = await HeadToHeadLogic.GenerateHeadToHeadEmbedAsync(i_Context.Guild.Id, i_Context.User, i_Opponent);
 
             if (result.ErrorMessage != null)
             {
-                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
-                    new DiscordInteractionResponseBuilder().WithContent(result.ErrorMessage).AsEphemeral(true));
+                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent(result.ErrorMessage));
             }
             else
             {
-                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
-                    new DiscordInteractionResponseBuilder().AddEmbed(result.Embed));
+                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().AddEmbed(result.Embed));
             }
         }
     }

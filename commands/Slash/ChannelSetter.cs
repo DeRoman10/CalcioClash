@@ -1,5 +1,5 @@
 ﻿using System.Threading.Tasks;
-using CalcioClash.data;
+using CalcioClash.database;
 using DSharpPlus;
 using DSharpPlus.Entities;
 using DSharpPlus.SlashCommands;
@@ -18,18 +18,21 @@ namespace CalcioClash.commands
             ulong serverId = i_Context.Guild.Id;
             ulong currentChannelId = i_Context.Channel.Id;
 
-            lock (Program.Servers)
+            using (var db = new CalcioDbContext())
             {
-                if (!Program.Servers.ContainsKey(serverId))
+                DbServer server = await db.Servers.FindAsync(serverId);
+
+                if (server == null)
                 {
-                    Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
+                    server = new DbServer { ServerId = serverId };
+                    db.Servers.Add(server);
                 }
+
+                server.PredictionChannelId = currentChannelId;
+                await db.SaveChangesAsync();
             }
 
-            Program.Servers[serverId].PredictionChannelId = currentChannelId;
-            Program.SaveDatabase();
-
-            await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent($"✅ Prediction channel successfully set to {i_Context.Channel.Mention}!"));
+            await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent($"✅ Prediction channel successfully set to <#{currentChannelId}>!"));
         }
 
         [SlashCommand("set_leaderboard_channel_here", "ADMIN ONLY: Sets the CURRENT channel for updated leaderboard rankings.")]
@@ -41,18 +44,21 @@ namespace CalcioClash.commands
             ulong serverId = i_Context.Guild.Id;
             ulong currentChannelId = i_Context.Channel.Id;
 
-            lock (Program.Servers)
+            using (var db = new CalcioDbContext())
             {
-                if (!Program.Servers.ContainsKey(serverId))
+                DbServer server = await db.Servers.FindAsync(serverId);
+
+                if (server == null)
                 {
-                    Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
+                    server = new DbServer { ServerId = serverId };
+                    db.Servers.Add(server);
                 }
+
+                server.LeaderboardChannelId = currentChannelId;
+                await db.SaveChangesAsync();
             }
 
-            Program.Servers[serverId].LeaderboardChannelId = currentChannelId;
-            Program.SaveDatabase();
-
-            await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent($"🏆 Leaderboard channel successfully set to {i_Context.Channel.Mention}!"));
+            await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent($"🏆 Leaderboard channel successfully set to <#{currentChannelId}>!"));
         }
     }
 }

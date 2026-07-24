@@ -1,11 +1,14 @@
-﻿using System;
-using System.IO;
-using System.Threading.Tasks;
-using System.Collections.Generic;
+﻿using CalcioClash.config;
+using CalcioClash.data;
+using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using CalcioClash.data;
-using CalcioClash.config;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using System.Linq;
+using CalcioClash.database;
 
 namespace CalcioClash.logic
 {
@@ -26,7 +29,6 @@ namespace CalcioClash.logic
         public SquadManager(FootballApiClient i_ApiClient)
         {
             m_ApiClient = i_ApiClient;
-            LoadSquadsFromDisk();
         }
 
         public void ResetSweepCounter()
@@ -107,15 +109,33 @@ namespace CalcioClash.logic
                             }
                         }
 
-                        teamSquad.Sort((a, b) => a.Name.CompareTo(b.Name));
-
                         m_CachedSquads[i_TeamId] = new TeamSquad
                         {
                             Players = teamSquad,
                             LastUpdated = DateTime.UtcNow
                         };
 
-                        SaveSquadsToDisk();
+                        using (var db = new database.CalcioDbContext())
+                        {
+                            var oldPlayers = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                                System.Linq.Queryable.Where(db.Players, p => p.TeamId == i_TeamId));
+                            db.Players.RemoveRange(oldPlayers);
+
+                            foreach (var p in teamSquad)
+                            {
+                                db.Players.Add(new DbPlayer
+                                {
+                                    PlayerId = p.Id,
+                                    Name = p.Name,
+                                    Position = p.Position,
+                                    ShirtNumber = p.ShirtNumber,
+                                    TeamId = i_TeamId
+                                });
+                            }
+
+                            await db.SaveChangesAsync();
+                            Console.WriteLine($"💾 Saved fresh squad for Team {i_TeamId} to Neon PostgreSQL.");
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -125,23 +145,50 @@ namespace CalcioClash.logic
             }
         }
 
-        private void SaveSquadsToDisk()
-        {
-            try { File.WriteAllText(r_SquadsFilePath, JsonConvert.SerializeObject(m_CachedSquads, Formatting.Indented)); }
-            catch (Exception ex) { Console.WriteLine($"WARNING: Save failed: {ex.Message}"); }
-        }
 
-        private void LoadSquadsFromDisk()
+        public async Task LoadSquadsFromDatabaseAsync()
         {
-            try
+            Console.WriteLine("🔄 Loading all squads from PostgreSQL database...");
+
+            using (var db = new database.CalcioDbContext())
             {
-                if (File.Exists(r_SquadsFilePath))
+                // Fetch all players at once (much faster than querying team by team)
+                var allDbPlayers = await db.Players.ToListAsync();
+
+                m_CachedSquads.Clear();
+
+                // Group players by their TeamId
+                var groupedByTeam = allDbPlayers.GroupBy(p => p.TeamId);
+
+                foreach (var group in groupedByTeam)
                 {
-                    string json = File.ReadAllText(r_SquadsFilePath);
-                    m_CachedSquads = JsonConvert.DeserializeObject<Dictionary<int, TeamSquad>>(json) ?? new Dictionary<int, TeamSquad>();
+                    int teamId = group.Key;
+                    List<Player> teamRoster = new List<Player>();
+
+                    foreach (var dbPlayer in group)
+                    {
+                        teamRoster.Add(new Player
+                        {
+                            Id = dbPlayer.PlayerId,
+                            Name = dbPlayer.Name,
+                            Position = dbPlayer.Position,
+                            ShirtNumber = dbPlayer.ShirtNumber,
+                            TeamId = dbPlayer.TeamId
+                        });
+                    }
+
+                    // Sort alphabetically for the autocomplete menu
+                    teamRoster.Sort((a, b) => a.Name.CompareTo(b.Name));
+
+                    m_CachedSquads[teamId] = new TeamSquad
+                    {
+                        Players = teamRoster,
+                        LastUpdated = DateTime.UtcNow // Reset freshness timer on boot
+                    };
                 }
+
+                Console.WriteLine($"✅ Successfully loaded {m_CachedSquads.Count} team squads into memory.");
             }
-            catch (Exception ex) { Console.WriteLine($"WARNING: Load failed: {ex.Message}"); }
         }
     }
 }

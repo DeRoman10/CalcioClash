@@ -1,11 +1,14 @@
-﻿using System;
-using System.IO;
-using System.Threading.Tasks;
-using System.Collections.Generic;
+﻿using CalcioClash.config;
+using CalcioClash.data;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using CalcioClash.data;
-using CalcioClash.config;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Linq;
+using Microsoft.EntityFrameworkCore;
 
 namespace CalcioClash.logic
 {
@@ -35,7 +38,6 @@ namespace CalcioClash.logic
             m_ApiClient = i_ApiClient;
             m_SquadManager = i_SquadManager;
             LoadLiveCacheFromDisk();
-            LoadUpcomingMatchesFromDisk();
         }
 
         public async Task DiscoverAndFetchActiveFixturesAsync()
@@ -53,11 +55,12 @@ namespace CalcioClash.logic
                 m_SquadManager.ResetSweepCounter();
 
                 HashSet<int> activeTeamIds = new HashSet<int>();
-                foreach (var server in Program.Servers.Values)
+                using (var db = new database.CalcioDbContext())
                 {
-                    if (server.FavoriteTeams != null)
+                    var trackedTeams = await db.ServerTeams.Select(st => st.TeamId).Distinct().ToListAsync();
+                    foreach (int teamId in trackedTeams)
                     {
-                        foreach (int teamId in server.FavoriteTeams) activeTeamIds.Add(teamId);
+                        activeTeamIds.Add(teamId);
                     }
                 }
 
@@ -189,7 +192,7 @@ namespace CalcioClash.logic
                         await m_SquadManager.FetchAndCacheSquadAsync(teamId);
                     }
 
-                    SaveUpcomingMatchesToDisk();
+                    await SaveUpcomingMatchesToDatabaseAsync();
                 }
             }
         }
@@ -202,8 +205,27 @@ namespace CalcioClash.logic
                 Name = teamData["name"].ToString(),
                 LogoUrl = teamData["logo"].ToString()
             };
-            Console.WriteLine($"🆕 Promoted/New Team Cached: {m_CachedTeams[teamId].Name}");
-            File.WriteAllText(r_TeamsDatabasePath, JsonConvert.SerializeObject(m_CachedTeams, Formatting.Indented));
+
+            Console.WriteLine($"🆕 Promoted/New Team Discovered: {m_CachedTeams[teamId].Name}");
+
+            File.WriteAllText(r_TeamsDatabasePath, Newtonsoft.Json.JsonConvert.SerializeObject(m_CachedTeams, Newtonsoft.Json.Formatting.Indented));
+
+            // 🔴 THE FIX: Ensure the new team exists in Neon so squad foreign keys don't break
+            using (var db = new database.CalcioDbContext())
+            {
+                bool teamExists = db.Teams.Any(t => t.TeamId == teamId);
+                if (!teamExists)
+                {
+                    db.Teams.Add(new database.DBTeam
+                    {
+                        TeamId = teamId,
+                        Name = m_CachedTeams[teamId].Name,
+                        LogoUrl = m_CachedTeams[teamId].LogoUrl
+                    });
+                    db.SaveChanges();
+                    Console.WriteLine($"💾 Saved new team '{m_CachedTeams[teamId].Name}' to Neon database.");
+                }
+            }
         }
 
         public MatchStatus ParseMatchStatus(string i_ApiStatus)
@@ -224,17 +246,79 @@ namespace CalcioClash.logic
                 default: return MatchStatus.NotStarted;
             }
         }
-
-        private void SaveUpcomingMatchesToDisk()
+        public async Task SaveUpcomingMatchesToDatabaseAsync()
         {
-            try { File.WriteAllText(r_UpcomingMatchesFilePath, JsonConvert.SerializeObject(m_UpcomingMatches, Formatting.Indented)); }
-            catch (Exception ex) { Console.WriteLine($"WARNING: Save failed: {ex.Message}"); }
+            using (var db = new database.CalcioDbContext())
+            {
+                foreach (var kvp in m_UpcomingMatches)
+                {
+                    Match logicMatch = kvp.Value;
+
+                    // Check if the match already exists in Neon
+                    var dbMatch = await db.Matches.FindAsync(logicMatch.Id);
+
+                    if (dbMatch == null)
+                    {
+                        // It's a new fixture, create it
+                        dbMatch = new DbMatch { MatchId = logicMatch.Id };
+                        db.Matches.Add(dbMatch);
+                    }
+
+                    // Update the data (this catches score updates and status changes)
+                    dbMatch.HomeTeamId = logicMatch.HomeTeamId;
+                    dbMatch.AwayTeamId = logicMatch.AwayTeamId;
+                    dbMatch.MatchDate = logicMatch.MatchDate;
+                    dbMatch.Status = logicMatch.Status;
+                    dbMatch.HomeScore = logicMatch.HomeScore;
+                    dbMatch.AwayScore = logicMatch.AwayScore;
+                    dbMatch.MvpPlayerId = logicMatch.MvpPlayerId;
+
+                    if (logicMatch.GoalscorerIds.Count > 0)
+                        dbMatch.GoalscorerIdsCsv = string.Join(",", logicMatch.GoalscorerIds);
+
+                    if (logicMatch.AssisterIds.Count > 0)
+                        dbMatch.AssisterIdsCsv = string.Join(",", logicMatch.AssisterIds);
+                }
+
+                // Push all changes to Neon at once for efficiency
+                await db.SaveChangesAsync();
+            }
         }
-
-        private void LoadUpcomingMatchesFromDisk()
+        public async Task LoadUpcomingMatchesFromDatabaseAsync()
         {
-            try { if (File.Exists(r_UpcomingMatchesFilePath)) m_UpcomingMatches = JsonConvert.DeserializeObject<Dictionary<int, Match>>(File.ReadAllText(r_UpcomingMatchesFilePath)) ?? new Dictionary<int, Match>(); }
-            catch (Exception ex) { Console.WriteLine($"WARNING: Load failed: {ex.Message}"); }
+            Console.WriteLine("🔄 Loading active matches from PostgreSQL database...");
+
+            using (var db = new database.CalcioDbContext())
+            {
+                DateTime bufferTime = DateTime.UtcNow.AddDays(-3);
+
+                var activeDbMatches = await db.Matches
+                    .Where(m => m.MatchDate >= bufferTime)
+                    .ToListAsync();
+
+                m_UpcomingMatches.Clear();
+
+                foreach (var dbMatch in activeDbMatches)
+                {
+                    m_UpcomingMatches[dbMatch.MatchId] = new Match
+                    {
+                        Id = dbMatch.MatchId,
+                        HomeTeamId = dbMatch.HomeTeamId,
+                        AwayTeamId = dbMatch.AwayTeamId,
+                        MatchDate = dbMatch.MatchDate,
+                        Status = dbMatch.Status,
+                        HomeScore = dbMatch.HomeScore,
+                        AwayScore = dbMatch.AwayScore,
+                        MvpPlayerId = dbMatch.MvpPlayerId,
+
+                        // Parse CSVs back to Lists safely
+                        GoalscorerIds = string.IsNullOrEmpty(dbMatch.GoalscorerIdsCsv) ? new List<int>() : dbMatch.GoalscorerIdsCsv.Split(',').Select(int.Parse).ToList(),
+                        AssisterIds = string.IsNullOrEmpty(dbMatch.AssisterIdsCsv) ? new List<int>() : dbMatch.AssisterIdsCsv.Split(',').Select(int.Parse).ToList()
+                    };
+                }
+
+                Console.WriteLine($"✅ Successfully loaded {m_UpcomingMatches.Count} matches into live memory.");
+            }
         }
 
         private void LoadLiveCacheFromDisk()
@@ -252,36 +336,6 @@ namespace CalcioClash.logic
                 }
             }
             catch (Exception ex) { }
-        }
-
-        public void PurgeOldMatches()
-        {
-            DateTime rightNow = DateTime.UtcNow;
-            List<int> matchesToRemove = new List<int>();
-
-            foreach (KeyValuePair<int, Match> kvp in m_UpcomingMatches)
-            {
-                Match match = kvp.Value;
-                if (match.MatchDate < rightNow.AddDays(-3))
-                {
-                    matchesToRemove.Add(match.Id);
-                }
-            }
-
-            if (matchesToRemove.Count == 0) return;
-
-            foreach (int oldMatchId in matchesToRemove)
-            {
-                m_UpcomingMatches.Remove(oldMatchId);
-            }
-
-            foreach (ServerData server in Program.Servers.Values)
-            {
-                server.AnnouncedMatches.RemoveWhere(id => matchesToRemove.Contains(id));
-                server.ClosedMatches.RemoveWhere(id => matchesToRemove.Contains(id));
-                server.AnnouncedResults.RemoveWhere(id => matchesToRemove.Contains(id));
-            }
-            SaveUpcomingMatchesToDisk();
         }
 
         public async Task<string> GetRawTeamsFromLeagueAsync(int i_LeagueId, int i_Season)

@@ -1,5 +1,5 @@
 ﻿using System.Threading.Tasks;
-using CalcioClash.data;
+using CalcioClash.database;
 using DSharpPlus;
 using DSharpPlus.CommandsNext;
 using DSharpPlus.CommandsNext.Attributes;
@@ -16,13 +16,19 @@ namespace CalcioClash.commands
             ulong serverId = i_Context.Guild.Id;
             ulong currentChannelId = i_Context.Channel.Id;
 
-            if (!Program.Servers.ContainsKey(serverId))
+            using (var db = new CalcioDbContext())
             {
-                Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
-            }
+                DbServer server = await db.Servers.FindAsync(serverId);
 
-            Program.Servers[serverId].PredictionChannelId = currentChannelId;
-            Program.SaveDatabase();
+                if (server == null)
+                {
+                    server = new DbServer { ServerId = serverId };
+                    db.Servers.Add(server);
+                }
+
+                server.PredictionChannelId = currentChannelId;
+                await db.SaveChangesAsync();
+            }
 
             await i_Context.RespondAsync($"✅ Prediction channel successfully set to {i_Context.Channel.Mention}!");
         }
@@ -35,13 +41,19 @@ namespace CalcioClash.commands
             ulong serverId = i_Context.Guild.Id;
             ulong currentChannelId = i_Context.Channel.Id;
 
-            if (!Program.Servers.ContainsKey(serverId))
+            using (var db = new CalcioDbContext())
             {
-                Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
-            }
+                DbServer server = await db.Servers.FindAsync(serverId);
 
-            Program.Servers[serverId].LeaderboardChannelId = currentChannelId;
-            Program.SaveDatabase();
+                if (server == null)
+                {
+                    server = new DbServer { ServerId = serverId };
+                    db.Servers.Add(server);
+                }
+
+                server.LeaderboardChannelId = currentChannelId;
+                await db.SaveChangesAsync();
+            }
 
             await i_Context.RespondAsync($"🏆 Leaderboard channel successfully set to {i_Context.Channel.Mention}!");
         }

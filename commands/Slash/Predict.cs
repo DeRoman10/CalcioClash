@@ -6,6 +6,9 @@ using CalcioClash.logic;
 using DSharpPlus;
 using DSharpPlus.Entities;
 using DSharpPlus.SlashCommands;
+using CalcioClash.database;
+using Microsoft.EntityFrameworkCore;
+using System.Linq;
 
 namespace CalcioClash.commands
 {
@@ -55,12 +58,6 @@ namespace CalcioClash.commands
             }
             matchId = parsedId;
 
-            if (!Program.Servers.ContainsKey(serverId))
-            {
-                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
-                    new DiscordInteractionResponseBuilder().WithContent("⚠️ This server hasn't been set up yet!").AsEphemeral(true));
-                return;
-            }
 
             if (!Program.Matches.UpcomingMatches.ContainsKey(matchId))
             {
@@ -76,7 +73,17 @@ namespace CalcioClash.commands
                 return;
             }
 
-            ServerData serverData = Program.Servers[serverId];
+            if (i_HomeCorners < 0 || i_AwayCorners < 0 ||
+                i_HomeYellows < 0 || i_AwayYellows < 0 ||
+                i_HomeReds < 0 || i_AwayReds < 0 ||
+                i_HomeShots < 0 || i_AwayShots < 0 ||
+                i_HomeFouls < 0 || i_AwayFouls < 0)
+            {
+                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
+                    new DiscordInteractionResponseBuilder().WithContent("❌ Invalid Input: Stats (corners, cards, shots, fouls) cannot be negative!").AsEphemeral(true));
+                return;
+            }
+
             Match currentMatch = Program.Matches.UpcomingMatches[matchId];
 
             TimeSpan timeUntilMatch = currentMatch.MatchDate - DateTime.UtcNow;
@@ -87,24 +94,8 @@ namespace CalcioClash.commands
                 return;
             }
 
-            if (!serverData.ServerUsers.ContainsKey(userId))
-            {
-                serverData.ServerUsers.Add(userId, new User { Id = userId, Username = i_Context.User.Username, Score = 0 });
-            }
-            User activeUser = serverData.ServerUsers[userId];
-
             List<int> goalscorerIds = PlayerAutocompleteProvider.ParseCommaSeparatedIds(i_Goalscorers);
             List<int> assisterIds = PlayerAutocompleteProvider.ParseCommaSeparatedIds(i_Assisters);
-
-            int maxScorers = serverData.PredictionRules.ContainsKey("Goalscorer") ? serverData.PredictionRules["Goalscorer"].MaxSelections : 99;
-            int maxAssists = serverData.PredictionRules.ContainsKey("Assister") ? serverData.PredictionRules["Assister"].MaxSelections : 99;
-
-            if (goalscorerIds.Count > maxScorers || assisterIds.Count > maxAssists)
-            {
-                await i_Context.CreateResponseAsync(InteractionResponseType.ChannelMessageWithSource,
-                    new DiscordInteractionResponseBuilder().WithContent($"❌ Invalid Input: Too many players selected! Max goalscorers: {maxScorers}, Max assisters: {maxAssists}.").AsEphemeral(true));
-                return;
-            }
 
             int? mvpId = null;
             List<int> mvpList = PlayerAutocompleteProvider.ParseCommaSeparatedIds(i_Mvp);
@@ -113,35 +104,75 @@ namespace CalcioClash.commands
                 mvpId = mvpList[0];
             }
 
-            Prediction newPrediction = new Prediction
-            {
-                MatchId = matchId,
-                HomeScore = (int)i_HomeScore,
-                AwayScore = (int)i_AwayScore,
-                GoalscorerIds = goalscorerIds,
-                AssisterIds = assisterIds,
-                MvpPlayerId = mvpId,
-                HomeCorners = (int?)i_HomeCorners,
-                AwayCorners = (int?)i_AwayCorners,
-                HomeYellowCards = (int?)i_HomeYellows,
-                AwayYellowCards = (int?)i_AwayYellows,
-                HomeRedCards = (int?)i_HomeReds,
-                AwayRedCards = (int?)i_AwayReds,
-                HomeTotalShots = (int?)i_HomeShots,
-                AwayTotalShots = (int?)i_AwayShots,
-                HomeFouls = (int?)i_HomeFouls,
-                AwayFouls = (int?)i_AwayFouls
-            };
+            bool isEdit = false;
 
-            bool isEdit = activeUser.MatchPredictions.ContainsKey(matchId);
-
-            if (!isEdit)
+            //  a secure connection to your Neon database
+            using (var db = new CalcioDbContext())
             {
-                activeUser.TotalPredictions += 1;
+                var dbServer = await db.Servers.FindAsync(serverId);
+                if (dbServer == null)
+                {
+                    dbServer = new DbServer { ServerId = serverId };
+                    db.Servers.Add(dbServer);
+                }
+
+                var profileQuery = from p in db.ServerProfiles.Include(prof => prof.Predictions)
+                                   where p.ServerId == serverId && p.DiscordUserId == userId
+                                   select p;
+
+                var profile = await profileQuery.FirstOrDefaultAsync();
+
+                if (profile == null)
+                {
+                    profile = new DbServerProfile
+                    {
+                        ServerId = serverId,
+                        DiscordUserId = userId,
+                        Username = i_Context.User.Username,
+                        Score = 0
+                    };
+                    db.ServerProfiles.Add(profile);
+                }
+
+                DbPrediction activePrediction = null;
+                foreach (DbPrediction pred in profile.Predictions)
+                {
+                    if (pred.MatchId == matchId)
+                    {
+                        activePrediction = pred;
+                        isEdit = true;
+                        break;
+                    }
+                }
+
+                if (!isEdit)
+                {
+                    profile.TotalPredictions += 1;
+                    activePrediction = new DbPrediction { MatchId = matchId, ProfileId = profile.ProfileId };
+                    db.Predictions.Add(activePrediction);
+                }
+
+                activePrediction.HomeScore = (int)i_HomeScore;
+                activePrediction.AwayScore = (int)i_AwayScore;
+
+                activePrediction.GoalscorerIdsCsv = string.Join(",", goalscorerIds);
+                activePrediction.AssisterIdsCsv = string.Join(",", assisterIds);
+                activePrediction.MvpPlayerId = mvpId;
+
+                activePrediction.HomeCorners = (int?)i_HomeCorners;
+                activePrediction.AwayCorners = (int?)i_AwayCorners;
+                activePrediction.HomeYellowCards = (int?)i_HomeYellows;
+                activePrediction.AwayYellowCards = (int?)i_AwayYellows;
+                activePrediction.HomeRedCards = (int?)i_HomeReds;
+                activePrediction.AwayRedCards = (int?)i_AwayReds;
+
+                activePrediction.HomeTotalShots = (int?)i_HomeShots;
+                activePrediction.AwayTotalShots = (int?)i_AwayShots;
+                activePrediction.HomeFouls = (int?)i_HomeFouls;
+                activePrediction.AwayFouls = (int?)i_AwayFouls;
+
+                await db.SaveChangesAsync();
             }
-
-            activeUser.MatchPredictions[matchId] = newPrediction;
-            Program.SaveDatabase();
 
             string homeTeamName = TeamAutocompleteProvider.GetTeamNameById(currentMatch.HomeTeamId);
             string awayTeamName = TeamAutocompleteProvider.GetTeamNameById(currentMatch.AwayTeamId);

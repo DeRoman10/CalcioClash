@@ -1,10 +1,14 @@
-﻿using System.Collections.Generic;
-using System.Threading.Tasks;
-using CalcioClash.data;
+﻿using CalcioClash.data;
+using CalcioClash.database;
+using CalcioClash.logic;
 using DSharpPlus;
 using DSharpPlus.Entities;
 using DSharpPlus.SlashCommands;
 using DSharpPlus.SlashCommands.Attributes;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using System.Linq;
 
 namespace CalcioClash.commands
 {
@@ -13,66 +17,34 @@ namespace CalcioClash.commands
         [SlashCommand("set_server_team", "ADMIN ONLY: Adds a football club for this entire server to predict.")]
         [SlashRequirePermissions(Permissions.Administrator)]
         public async Task SetServerFavoriteTeam(InteractionContext i_Context,
-                    [Autocomplete(typeof(TeamAutocompleteProvider))]
+            [Autocomplete(typeof(TeamAutocompleteProvider))]
             [Option("team", "Start typing the team name...")] string i_TeamId)
         {
             await i_Context.CreateResponseAsync(InteractionResponseType.DeferredChannelMessageWithSource);
 
             if (!int.TryParse(i_TeamId, out int teamId))
             {
-                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent("❌ Invalid team selection. Please choose a team from the dropdown list."));
+                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent("❌ Invalid team selection."));
                 return;
             }
 
-            Team targetTeam = null;
-            foreach (Team team in Program.Matches.CachedTeams.Values)
+            if (!Program.Matches.CachedTeams.TryGetValue(teamId, out Team targetTeam))
             {
-                if (team.Id == teamId)
-                {
-                    targetTeam = team;
-                    break;
-                }
-            }
-
-            if (targetTeam == null)
-            {
-                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent("❌ This team is not loaded in the bot's current league database."));
+                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent("❌ This team is not loaded in the bot's database."));
                 return;
             }
 
-            ulong serverId = i_Context.Guild.Id;
-            if (!Program.Servers.ContainsKey(serverId))
-            {
-                Program.Servers.Add(serverId, new ServerData { ServerId = serverId });
-            }
-            ServerData activeServer = Program.Servers[serverId];
-
-            if (activeServer.FavoriteTeams.Contains(targetTeam.Id))
-            {
-                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent($"⚠️ This server is already tracking **{targetTeam.Name}**!"));
-                return;
-            }
-            activeServer.FavoriteTeams.Add(targetTeam.Id);
-            Program.SaveDatabase();
-
-            await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent($"✅ **{targetTeam.Name}** has been set! The bot will now track matches for this team."));
-
+            string response = await AdminLogic.AddServerTeamAsync(i_Context.Guild.Id, teamId, targetTeam.Name);
+            await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent(response));
         }
 
         [SlashCommand("remove_server_team", "ADMIN ONLY: Stops tracking a specific football club.")]
         [SlashRequirePermissions(Permissions.Administrator)]
         public async Task RemoveServerFavoriteTeam(InteractionContext i_Context,
-                    [Autocomplete(typeof(TeamAutocompleteProvider))]
+            [Autocomplete(typeof(TeamAutocompleteProvider))]
             [Option("team", "Start typing the team name...")] string i_TeamId)
         {
             await i_Context.CreateResponseAsync(InteractionResponseType.DeferredChannelMessageWithSource);
-
-            ulong serverId = i_Context.Guild.Id;
-            if (!Program.Servers.ContainsKey(serverId) || Program.Servers[serverId].FavoriteTeams.Count == 0)
-            {
-                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent("⚠️ This server isn't tracking any teams yet."));
-                return;
-            }
 
             if (!int.TryParse(i_TeamId, out int teamIdToRemove))
             {
@@ -80,31 +52,10 @@ namespace CalcioClash.commands
                 return;
             }
 
-            ServerData activeServer = Program.Servers[serverId];
+            string teamName = Program.Matches.CachedTeams.TryGetValue(teamIdToRemove, out Team team) ? team.Name : "The selected team";
 
-            if (activeServer.FavoriteTeams.Contains(teamIdToRemove))
-            {
-                activeServer.FavoriteTeams.Remove(teamIdToRemove);
-                Program.SaveDatabase();
-
-                string teamName = "The selected team";
-
-                // FIXED: Pointing to Program.Matches
-                foreach (Team team in Program.Matches.CachedTeams.Values)
-                {
-                    if (team.Id == teamIdToRemove)
-                    {
-                        teamName = team.Name;
-                        break;
-                    }
-                }
-
-                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent($"🗑️ **{teamName}** has been removed from tracking."));
-            }
-            else
-            {
-                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent("⚠️ This team is not currently in the server's tracked list."));
-            }
+            string response = await AdminLogic.RemoveServerTeamAsync(i_Context.Guild.Id, teamIdToRemove, teamName);
+            await i_Context.EditResponseAsync(new DiscordWebhookBuilder().WithContent(response));
         }
 
         [SlashCommand("show_server_team", "Displays the favorite football clubs saved for this server.")]
@@ -115,39 +66,38 @@ namespace CalcioClash.commands
             ulong serverId = i_Context.Guild.Id;
             string botAvatarUrl = i_Context.Client.CurrentUser.AvatarUrl;
 
-            if (!Program.Servers.ContainsKey(serverId) || Program.Servers[serverId].FavoriteTeams.Count == 0)
+            using (var db = new CalcioDbContext())
             {
-                DiscordEmbed emptyEmbed = BuildFavoriteTeamEmbed(null, botAvatarUrl, null);
-                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().AddEmbed(emptyEmbed));
-                return;
-            }
+                var trackedTeams = await db.ServerTeams.Where(st => st.ServerId == serverId).ToListAsync();
 
-            ServerData activeServer = Program.Servers[serverId];
-            List<string> teamNamesList = new List<string>();
-            string primaryTeamLogo = null;
-
-            foreach (int storedTeamId in activeServer.FavoriteTeams)
-            {
-                // FIXED: Pointing to Program.Matches
-                foreach (Team cacheTeam in Program.Matches.CachedTeams.Values)
+                if (!trackedTeams.Any())
                 {
-                    if (cacheTeam.Id == storedTeamId)
+                    DiscordEmbed emptyEmbed = BuildFavoriteTeamEmbed(null, botAvatarUrl, null);
+                    await i_Context.EditResponseAsync(new DiscordWebhookBuilder().AddEmbed(emptyEmbed));
+                    return;
+                }
+
+                List<string> teamNamesList = new List<string>();
+                string primaryTeamLogo = null;
+
+                foreach (var storedTeam in trackedTeams)
+                {
+                    if (Program.Matches.CachedTeams.TryGetValue(storedTeam.TeamId, out Team cacheTeam))
                     {
                         teamNamesList.Add(cacheTeam.Name);
                         if (primaryTeamLogo == null)
                         {
                             primaryTeamLogo = cacheTeam.LogoUrl;
                         }
-                        break;
                     }
                 }
+
+                string visualTeamsList = string.Join(", ", teamNamesList);
+
+                DiscordEmbed filledEmbed = BuildFavoriteTeamEmbed(visualTeamsList, botAvatarUrl, primaryTeamLogo);
+
+                await i_Context.EditResponseAsync(new DiscordWebhookBuilder().AddEmbed(filledEmbed));
             }
-
-            string visualTeamsList = string.Join(", ", teamNamesList);
-
-            DiscordEmbed filledEmbed = BuildFavoriteTeamEmbed(visualTeamsList, botAvatarUrl, primaryTeamLogo);
-
-            await i_Context.EditResponseAsync(new DiscordWebhookBuilder().AddEmbed(filledEmbed));
         }
 
         private DiscordEmbed BuildFavoriteTeamEmbed(string i_TrackedTeams, string i_BotAvatarUrl, string i_ThumbnailUrl)

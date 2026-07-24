@@ -1,5 +1,5 @@
 ﻿using System.Threading.Tasks;
-using CalcioClash.data;
+using CalcioClash.logic;
 using DSharpPlus;
 using DSharpPlus.CommandsNext;
 using DSharpPlus.CommandsNext.Attributes;
@@ -13,16 +13,8 @@ namespace CalcioClash.commands
         [RequirePermissions(Permissions.Administrator)]
         public async Task ResetLeaderboardPrefixAsync(CommandContext ctx)
         {
-            ServerData serverData = Program.Servers[ctx.Guild.Id];
-            foreach (var user in serverData.ServerUsers.Values)
-            {
-                user.Score = 0;
-                user.ExactScoresGuessed = 0;
-                user.MatchPredictions.Clear();
-            }
-            Program.SaveDatabase();
-
-            await ctx.RespondAsync("✅ Leaderboard has been reset to 0!");
+            string response = await AdminLogic.ResetLeaderboardAsync(ctx.Guild.Id);
+            await ctx.RespondAsync(response);
         }
     }
 }
